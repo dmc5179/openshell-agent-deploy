@@ -1,0 +1,12 @@
+# Derived from agentic-starter-kits commit 56605d6,
+# agents/openclaw/deployment/Containerfile.openshell:1-24. Kept the pinned base,
+# policy destination, and final USER sandbox; added provenance/adapter OCI labels
+# so the local derivative can be identified without changing runtime behavior.
+FROM quay.io/aipcc/base-images/agentic/openclaw@sha256:6a93fb5d225a44990bbc6a8eb7f05e157550ac4e74496a42e709ec825e085189
+
+LABEL org.opencontainers.image.source="https://github.com/red-hat-data-services/agentic-starter-kits/tree/56605d6735d3e6ab9598e808fa2494b408b177e1/agents/openclaw/deployment" \
+      io.openshell-agent-deploy.adapter="openclaw"
+
+COPY policy.yaml /etc/openshell/policy.yaml
+
+USER sandbox

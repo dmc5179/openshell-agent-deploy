@@ -1,0 +1,26 @@
+---
+# OpenAI-compatible RHOAI MaaS profile. P5 will verify this against the target gateway.
+id: maas-openai
+display_name: RHOAI Models-as-a-Service
+category: inference
+inference_capable: true
+credentials:
+  - name: api_key
+    env_vars: [OPENAI_API_KEY]
+    required: true
+    auth_style: bearer
+    header_name: authorization
+endpoints:
+  - host: "${MAAS_HOST}"
+    port: 443
+    protocol: rest
+    rules:
+      - allow:
+          method: GET
+          path: /v1/models
+      - allow:
+          method: POST
+          path: /v1/chat/completions
+    enforcement: enforce
+binaries:
+  - "${AGENT_BINARY}"

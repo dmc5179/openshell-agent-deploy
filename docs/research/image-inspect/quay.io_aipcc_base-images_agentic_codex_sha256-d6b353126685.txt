@@ -1,0 +1,72 @@
+{
+    "Name": "quay.io/aipcc/base-images/agentic/codex",
+    "Digest": "sha256:d6b3531266855c8bceba2d49118b8f64cab7a5c042e16a6eb1dad3677aa3ed89",
+    "RepoTags": [],
+    "Created": "2026-12-14T14:30:31.253970926Z",
+    "DockerVersion": "",
+    "Labels": {
+        "architecture": "x86_64",
+        "build-date": "2026-12-14T14:29:46Z",
+        "com.redhat.component": "agentic/codex-container",
+        "com.redhat.license_terms": "https://www.redhat.com/en/about/red-hat-end-user-license-agreements#UBI",
+        "cpe": "cpe:/a:redhat:openshift_ai:3.6::el9",
+        "description": "Red Hat AI Agentic Codex Image with Codex 0.172.0",
+        "distribution-scope": "authoritative-source-only",
+        "git.commit": "05145a8fbf9335fb80e1673250395acc594b0181",
+        "git.url": "https://gitlab.com/redhat/rhel-ai/core/base-images/agentic",
+        "io.buildah.version": "1.45.0",
+        "io.hummingbird-project.application-category": "Programming Languages \u0026 Runtimes",
+        "io.hummingbird-project.containerfile": "generated/images/nodejs-26/hummingbird/default/Containerfile",
+        "io.hummingbird-project.major-minor-version": "26.13",
+        "io.hummingbird-project.major-version": "26",
+        "io.hummingbird-project.repository": "nodejs",
+        "io.hummingbird-project.stream": "26",
+        "io.hummingbird-project.variant": "default",
+        "io.hummingbird-project.variant.base": "default",
+        "io.hummingbird-project.variant.description": "Standard production image",
+        "io.k8s.description": "Red Hat AI Agentic Codex Image",
+        "io.k8s.display-name": "Red Hat AI Agentic Codex Image",
+        "io.openshell.harness.version": "0.172.0",
+        "io.openshell.hummingbird.builder-image": "registry.access.redhat.com/hi/nodejs:26-builder@sha256:494a78c67865d736302d08d0acb12838340b57fa7bbca327ea26ebb0341ad17d",
+        "io.openshell.hummingbird.runtime-image": "registry.access.redhat.com/hi/nodejs:26@sha256:f8e0f42423b07fad26493bad0904f4c4db91d574f29257e53a51894462f7447e",
+        "io.openshell.sandbox.harness": "codex",
+        "io.openshift.tags": "hummingbird codex agentic-codex",
+        "maintainer": "Project Hummingbird / Red Hat",
+        "name": "agentic/codex",
+        "org.opencontainers.image.created": "2026-12-14T14:29:46Z",
+        "org.opencontainers.image.description": "Node.js is an open-source JavaScript runtime environment. You can use it to create servers, web apps, command line tools, and scripts. The image includes the npm package manager.",
+        "org.opencontainers.image.revision": "05145a8fbf9335fb80e1673250395acc594b0181",
+        "org.opencontainers.image.source": "https://gitlab.com/redhat/hummingbird/containers",
+        "org.opencontainers.image.title": "nodejs",
+        "org.opencontainers.image.url": "https://nodejs.org",
+        "org.opencontainers.image.vendor": "Red Hat",
+        "org.opencontainers.image.version": "26.13.1",
+        "release": "1797258205",
+        "summary": "Red Hat AI Agentic Codex Image",
+        "url": "https://gitlab.com/redhat/rhel-ai/core/base-images/agentic",
+        "vcs-ref": "05145a8fbf9335fb80e1673250395acc594b0181",
+        "vcs-type": "git",
+        "vendor": "Red Hat, Inc.",
+        "version": "26.13.1"
+    },
+    "Architecture": "amd64",
+    "Os": "linux",
+    "Layers": [
+        "sha256:ccf10f13bceec2a7ee70f66590d774f50c52600aaf37c9eddc946fce5fa096da"
+    ],
+    "LayersData": [
+        {
+            "MIMEType": "application/vnd.docker.image.rootfs.diff.tar.gzip",
+            "Digest": "sha256:ccf10f13bceec2a7ee70f66590d774f50c52600aaf37c9eddc946fce5fa096da",
+            "Size": 286321612,
+            "Annotations": null
+        }
+    ],
+    "Env": [
+        "NODE_VERSION=26.13.1",
+        "NPM_CONFIG_UPDATE_NOTIFIER=false",
+        "HOME=/sandbox",
+        "PATH=/sandbox/.venv/bin:/sandbox/.local/bin:/usr/local/libexec/codex:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "AGENT_NAME=codex"
+    ]
+}

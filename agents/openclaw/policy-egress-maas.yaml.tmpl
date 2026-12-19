@@ -1,0 +1,10 @@
+---
+# P6 renders these placeholders. No other egress endpoint is allowed.
+version: 1
+network_policy:
+  egress:
+    - name: maas
+      host: "${MAAS_HOST}"
+      port: 443
+      binaries:
+        - "${AGENT_BINARY}"

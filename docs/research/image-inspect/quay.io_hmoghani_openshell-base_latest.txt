@@ -1,0 +1,119 @@
+{
+    "Name": "quay.io/hmoghani/openshell-base",
+    "Digest": "sha256:663ff53941b7442c26f31af2922553d7a80896583517db69740a7bed76625f42",
+    "RepoTags": [],
+    "Created": "2026-06-11T12:47:48.259910861Z",
+    "DockerVersion": "",
+    "Labels": {
+        "architecture": "x86_64",
+        "build-date": "2026-05-26T09:52:24Z",
+        "com.redhat.component": "ubi10-minimal-container",
+        "com.redhat.license_terms": "https://www.redhat.com/en/about/red-hat-end-user-license-agreements#UBI",
+        "cpe": "cpe:/o:redhat:enterprise_linux:10.1",
+        "description": "The Universal Base Image Minimal is a stripped down image that uses microdnf as a package manager. This base image is freely redistributable, but Red Hat only supports Red Hat technologies through subscriptions for Red Hat products. This image is maintained by Red Hat and updated regularly.",
+        "distribution-scope": "public",
+        "io.buildah.version": "1.42.0",
+        "io.k8s.description": "The Universal Base Image Minimal is a stripped down image that uses microdnf as a package manager. This base image is freely redistributable, but Red Hat only supports Red Hat technologies through subscriptions for Red Hat products. This image is maintained by Red Hat and updated regularly.",
+        "io.k8s.display-name": "Red Hat Universal Base Image 10 Minimal",
+        "io.openshift.expose-services": "",
+        "io.openshift.tags": "minimal rhel10",
+        "maintainer": "Red Hat, Inc.",
+        "name": "ubi10/ubi-minimal",
+        "org.opencontainers.image.created": "2026-05-26T09:52:24Z",
+        "org.opencontainers.image.revision": "28a4d5c7cdb1969ee63337adb47fcb350a380874",
+        "release": "1779788807",
+        "summary": "Provides the latest release of the minimal Red Hat Universal Base Image 10.",
+        "url": "https://catalog.redhat.com/en/search?searchType=containers",
+        "vcs-ref": "28a4d5c7cdb1969ee63337adb47fcb350a380874",
+        "vcs-type": "git",
+        "vendor": "Red Hat, Inc.",
+        "version": "10.1"
+    },
+    "Architecture": "amd64",
+    "Os": "linux",
+    "Layers": [
+        "sha256:368dae9e745ec994e59731b33513a5334145ab500bb4162a1597ced6ca7d2dd0",
+        "sha256:01253948240a125c68bfaaa6628f6f6c398ff961b08897e6c7e2602f9c97349a",
+        "sha256:367068b36d05e8c45fd3730e42269df2ece032bbd98c71219921296a5a9372f9",
+        "sha256:328ee8a7ece4e0bbe3ed2f98c4db33d1c46db28a4527e1d8b70451e108a29b35",
+        "sha256:1b5073772263863e60397c58f52adf06ecbc1cacb712bf7a4553c121900b78ec",
+        "sha256:bb25fbd7cffadab52732c83dba5d4f98ecf52e96d14738f8609514032d605c4d",
+        "sha256:26abe8fda52edeacea0c291265079dc6132d01613f32cdaa9db401ee679a99e2",
+        "sha256:3a47a81f399ee2b576129e17d5a68a51237b0a2043610833d587923925baf55d",
+        "sha256:951939a7d8e8323af2592c458864e70f4c6754bdb2984ca4a9d7b0d00a2451d4",
+        "sha256:55b70097a31b138b4a48c1fd35134434da98a07c56134033f1acd2103986c872",
+        "sha256:33a9d78b3623eaf34054dbcb7ce9c90e6ad0fad4b505b2a23e3e409fc7b91066"
+    ],
+    "LayersData": [
+        {
+            "MIMEType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "Digest": "sha256:368dae9e745ec994e59731b33513a5334145ab500bb4162a1597ced6ca7d2dd0",
+            "Size": 34624420,
+            "Annotations": null
+        },
+        {
+            "MIMEType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "Digest": "sha256:01253948240a125c68bfaaa6628f6f6c398ff961b08897e6c7e2602f9c97349a",
+            "Size": 36472793,
+            "Annotations": null
+        },
+        {
+            "MIMEType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "Digest": "sha256:367068b36d05e8c45fd3730e42269df2ece032bbd98c71219921296a5a9372f9",
+            "Size": 2634175,
+            "Annotations": null
+        },
+        {
+            "MIMEType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "Digest": "sha256:328ee8a7ece4e0bbe3ed2f98c4db33d1c46db28a4527e1d8b70451e108a29b35",
+            "Size": 1654,
+            "Annotations": null
+        },
+        {
+            "MIMEType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "Digest": "sha256:1b5073772263863e60397c58f52adf06ecbc1cacb712bf7a4553c121900b78ec",
+            "Size": 600,
+            "Annotations": null
+        },
+        {
+            "MIMEType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "Digest": "sha256:bb25fbd7cffadab52732c83dba5d4f98ecf52e96d14738f8609514032d605c4d",
+            "Size": 108,
+            "Annotations": null
+        },
+        {
+            "MIMEType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "Digest": "sha256:26abe8fda52edeacea0c291265079dc6132d01613f32cdaa9db401ee679a99e2",
+            "Size": 126,
+            "Annotations": null
+        },
+        {
+            "MIMEType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "Digest": "sha256:3a47a81f399ee2b576129e17d5a68a51237b0a2043610833d587923925baf55d",
+            "Size": 332,
+            "Annotations": null
+        },
+        {
+            "MIMEType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "Digest": "sha256:951939a7d8e8323af2592c458864e70f4c6754bdb2984ca4a9d7b0d00a2451d4",
+            "Size": 132,
+            "Annotations": null
+        },
+        {
+            "MIMEType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "Digest": "sha256:55b70097a31b138b4a48c1fd35134434da98a07c56134033f1acd2103986c872",
+            "Size": 542,
+            "Annotations": null
+        },
+        {
+            "MIMEType": "application/vnd.oci.image.layer.v1.tar+gzip",
+            "Digest": "sha256:33a9d78b3623eaf34054dbcb7ce9c90e6ad0fad4b505b2a23e3e409fc7b91066",
+            "Size": 548,
+            "Annotations": null
+        }
+    ],
+    "Env": [
+        "container=oci",
+        "PATH=/sandbox/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    ]
+}

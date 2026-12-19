@@ -1,0 +1,92 @@
+---
+starter_kits:
+  url: https://github.com/red-hat-data-services/agentic-starter-kits.git
+  commit: 56605d6735d3e6ab9598e808fa2494b408b177e1
+
+agents:
+  openclaw:
+    containerfiles:
+      - path: agents/openclaw/deployment/Containerfile.openshell
+        from:
+          reference: quay.io/aipcc/base-images/agentic/openclaw@sha256:6a93fb5d225a44990bbc6a8eb7f05e157550ac4e74496a42e709ec825e085189
+          source: agents/openclaw/deployment/Containerfile.openshell:20
+          image: openclaw
+    default_policy: agents/openclaw/deployment/policy.yaml
+    installed_policy: /etc/openshell/policy.yaml
+  opencode:
+    containerfiles:
+      - path: agents/opencode/deployment/Containerfile.openshell
+        from:
+          reference: quay.io/aipcc/agentic-ci/openshell:0.3.27
+          source: agents/opencode/deployment/Containerfile.openshell:9
+          image: opencode-base
+      - path: agents/opencode/deployment/Containerfile.openshell-mlflow
+        from:
+          reference: quay.io/aipcc/agentic-ci/openshell:0.3.27
+          source: agents/opencode/deployment/Containerfile.openshell-mlflow:9
+          image: opencode-base
+    default_policy: null
+  claude-code:
+    containerfiles:
+      - path: agents/claude-code/deployment/Containerfile.openshell
+        from:
+          reference: quay.io/hmoghani/openshell-base:latest
+          source: agents/claude-code/deployment/Containerfile.openshell:12
+          image: claude-code-base
+    default_policy: null
+  codex:
+    containerfiles:
+      - path: agents/codex/deployment/Containerfile.openshell
+        from:
+          reference: quay.io/aipcc/base-images/agentic/codex@sha256:d6b3531266855c8bceba2d49118b8f64cab7a5c042e16a6eb1dad3677aa3ed89
+          source: agents/codex/deployment/Containerfile.openshell:25
+          image: codex
+    default_policy: null
+
+images:
+  openclaw:
+    reference: quay.io/aipcc/base-images/agentic/openclaw@sha256:6a93fb5d225a44990bbc6a8eb7f05e157550ac4e74496a42e709ec825e085189
+    digest: sha256:6a93fb5d225a44990bbc6a8eb7f05e157550ac4e74496a42e709ec825e085189
+    anonymous_inspect: "yes"
+    error: null
+    created: "2026-12-09T13:45:41.76489523Z"
+    architecture: amd64
+    labels:
+      com.redhat.license_terms: https://www.redhat.com/en/about/red-hat-end-user-license-agreements#UBI
+      org.opencontainers.image.vendor: Red Hat
+      vendor: Red Hat, Inc.
+    inspect_file: docs/research/image-inspect/quay.io_aipcc_base-images_agentic_openclaw_sha256-6a93fb5d225a.txt
+  opencode-base:
+    reference: quay.io/aipcc/agentic-ci/openshell:0.3.27
+    digest: sha256:2d191ead0a115e6719a7d294e899ab9df8363d214b863bb132ec53ab1c7ed282
+    anonymous_inspect: "yes"
+    error: null
+    created: "2026-07-21T13:06:05.23157397Z"
+    architecture: amd64
+    labels:
+      com.redhat.license_terms: https://www.redhat.com/en/about/red-hat-end-user-license-agreements#UBI
+      vendor: Red Hat, Inc.
+    inspect_file: docs/research/image-inspect/quay.io_aipcc_agentic-ci_openshell_0.3.27.txt
+  claude-code-base:
+    reference: quay.io/hmoghani/openshell-base:latest
+    digest: sha256:663ff53941b7442c26f31af2922553d7a80896583517db69740a7bed76625f42
+    anonymous_inspect: "yes"
+    error: null
+    created: "2026-06-11T12:47:48.259910861Z"
+    architecture: amd64
+    labels:
+      com.redhat.license_terms: https://www.redhat.com/en/about/red-hat-end-user-license-agreements#UBI
+      vendor: Red Hat, Inc.
+    inspect_file: docs/research/image-inspect/quay.io_hmoghani_openshell-base_latest.txt
+  codex:
+    reference: quay.io/aipcc/base-images/agentic/codex@sha256:d6b3531266855c8bceba2d49118b8f64cab7a5c042e16a6eb1dad3677aa3ed89
+    digest: sha256:d6b3531266855c8bceba2d49118b8f64cab7a5c042e16a6eb1dad3677aa3ed89
+    anonymous_inspect: "yes"
+    error: null
+    created: "2026-12-14T14:30:31.253970926Z"
+    architecture: amd64
+    labels:
+      com.redhat.license_terms: https://www.redhat.com/en/about/red-hat-end-user-license-agreements#UBI
+      org.opencontainers.image.vendor: Red Hat
+      vendor: Red Hat, Inc.
+    inspect_file: docs/research/image-inspect/quay.io_aipcc_base-images_agentic_codex_sha256-d6b353126685.txt
