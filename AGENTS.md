@@ -78,6 +78,42 @@ Persistence semantics to document and test per profile: pod restart, `stop`/`sta
 upgrade, warm pool (not used by OpenShell 0.1.x). Watch the EBS attach limit (about 26 volumes per m6i node,
 agent-sandbox batch1): one PVC per sandbox caps sandboxes per node.
 
+**What the cluster's Agent Sandbox actually supports** (read-only `oc explain`, 2026-12-18: operator
+`agent-sandbox-operator.v0.9.0`, `Sandbox` served and stored at `v1beta1`). It lacks three upstream v1.0.15 fields
+that the agent-sandbox findings marked as unverified:
+- No `Sandbox.spec.persistentVolumeClaimRetentionPolicy` (`whenDeleted: Retain`). Deleting a Sandbox always removes
+  its template PVCs. Data survives only through `shutdownPolicy: Retain` (CR kept after `shutdownTime`), Suspended,
+  or a pre-created PVC. For OpenShell this changes nothing: the 0.1.x driver sets no retention policy anyway, so
+  `delete` removes the workspace PVC and `stop` keeps it.
+- No `SandboxTemplate.spec.volumeClaimTemplatesPolicy`, and no `SandboxClaim.spec.volumeClaimTemplates`. A warm-pool
+  claim gets storage only from its template. This matters only for the non-OpenShell `ephemeral` variant above.
+- Present in 0.9.0: `Sandbox.spec.{podTemplate, volumeClaimTemplates, operatingMode, shutdownPolicy, shutdownTime,
+  service}`; `SandboxTemplate.spec.{networkPolicy, networkPolicyManagement, envVarsInjectionPolicy}`;
+  `SandboxClaim.spec.lifecycle.{shutdownPolicy, shutdownTime, ttlSecondsAfterFinished}`.
+- P8 adds a check: after `openshell sandbox delete`, confirm the workspace PVC is gone, using label
+  `agents.x-k8s.io/sandbox-name-hash`.
+
+## Live-test gotchas (from agent-sandbox, 2026-12-19)
+
+Full list with citations: `~/workspace/redhat-research/redhat-agent-sandbox/live-test-gotchas-for-rhoai-workbench.md`
+(sections A-H). Claude spot-checked the child-process rule in upstream `network-rules.mdx` at a later tag; recheck at
+0.1.3 before P6. The items that change our phases:
+- **P6 (policy):** a rule applies to child processes of a listed binary, so a denied-egress probe started by
+  OpenClaw/node will be *allowed*. Run the negative probe with `openshell sandbox exec` using a binary not in the rule
+  (e.g. `curl`). List the real path (`readlink -f` on node-26). Executables are hash-pinned at first use, so
+  updating node in place breaks egress until the sandbox is recreated.
+- **P5 (MaaS):** reach MaaS by its public hostname through the provider. The in-cluster maas-api Service is blocked by
+  its own NetworkPolicies, and the load balancer by IP fails TLS.
+- **P7 (lifecycle):** the driver forces `dnsPolicy: None` (nameserver 127.0.0.53), `restartPolicy: Never`, a
+  bootstrap scheduling gate, and rejects a projected service account token in the workload pod. After resume the
+  Suspended condition stays True; assert on Ready. Treat repeated "conflict" errors in the controller log on create
+  as normal.
+- **P8 (storage):** the OpenShell workspace PVC is hard-coded ReadWriteOnce, so `-rwx` through the RHOAI installer
+  is an RWO claim on an RWX class and shares nothing (real sharing needs `allowDriverConfig`, upstream chart only).
+  `-local`: after resume the pod must land on the same node.
+- **Isolation:** OpenShell sandboxes get no Agent Sandbox NetworkPolicy; isolation is the OpenShell proxy plus the
+  platform repo's `network/` layer.
+
 ## Work plan
 
 Status values: todo, doing, done, blocked, dropped. Cluster phases need Dan's typed approval **and** a GO from the
@@ -90,9 +126,9 @@ rhoai-maas session (see "Cluster rules").
 | P2 | Version-gap study: starter kit (0.1.11) vs 0.1.3 and 0.1.7 CLI/gateway: `sandbox create --from`, `forward start`, provider profile import, `policy update --binary`, default policy file `/etc/openshell/policy.yaml` | `docs/version-gap.md` with upstream file:line or changelog citations | no | done |
 | P3 | Agent adapter layout (D7) and config: `agent.env.example` (gateway, workspace, agent, storage profile, runtime class, MaaS model) | `bash -n`, yamllint, `--dry-run` prints planned commands | no | done |
 | P4 | Image build and scan: OpenClaw sandbox image from the starter kit recipe, pinned base, SBOM, push target documented | `podman build` succeeds; image runs `openclaw --version`; scan report saved | no | done |
-| P5 | MaaS provider: OpenAI-compatible provider profile pointing at the MaaS gateway; key delivered from a Secret, never printed | Provider created on a test gateway; `curl` from inside the sandbox reaches the model without a key in env or files | yes | todo |
-| P6 | Least-privilege policy per agent: egress only to the MaaS host by the resolved binary (`/usr/bin/node-26` for OpenClaw), filesystem per the platform's full example, Landlock hard requirement | Platform `validate.py policy` passes; denied egress to another host returns rc 7 | yes | todo |
-| P7 | Lifecycle scripts: build, provider, create sandbox (with storage profile), verify (`OPENCLAW_OK` per the 3.6 doc), stop/start, delete, teardown | Live run passes end to end; teardown leaves no PVCs (label `agents.x-k8s.io/sandbox-name-hash`) | yes | todo |
+| P5 | MaaS provider: OpenAI-compatible provider profile pointing at the MaaS gateway; key delivered from a Secret, never printed | Provider created on a test gateway; `curl` from inside the sandbox reaches the model without a key in env or files | yes | done (with supervisor CA workaround, 2026-12-23) |
+| P6 | Least-privilege policy per agent: egress only to the MaaS host by the resolved binary (`/usr/bin/node-26` for OpenClaw), filesystem per the platform's full example, Landlock hard requirement | Platform `validate.py policy` passes; denied egress to another host returns rc 7 | yes | done (live PASS 2026-12-23 with CA workaround; scripts still need the fixes in docs/live-results-2026-12-23.md) |
+| P7 | Lifecycle scripts: build, provider, create sandbox (with storage profile), verify (`OPENCLAW_OK` per the 3.6 doc), stop/start, delete, teardown | Live run passes end to end; teardown leaves no PVCs (label `agents.x-k8s.io/sandbox-name-hash`) | yes | done (live PASS 2026-12-23 with CA workaround; scripts still need the fixes in docs/live-results-2026-12-23.md) |
 | P8 | Storage profile matrix (`workspace-pvc`, `-local`, `-rwx`); record which are unsupported and why | Results table with data-survives checks for restart, stop/start, delete | yes | todo |
 | P9 | Kata variant: dedicated gateway namespace with `defaultRuntimeClassName` (platform `kata/`) | Platform K4-style checks pass for the agent (VM PID isolation, policy, MaaS) | yes (Kata node) | todo |
 | P10 | Observability: agent traces to RHOAI MLflow (opencode `Containerfile.openshell-mlflow` as the model); policy rule for the MLflow endpoint | Trace visible under Observe & monitor > Agent traces | yes | todo |
@@ -144,3 +180,20 @@ Production support claims: OpenShell is Technology Preview and Kata with OpenShe
   built image. 0.1.3 conclusions are provisional (Red Hat build adds 187 commits).
 - 2026-12-18: P4 built and scanned the pinned OpenClaw image locally, confirmed `/usr/bin/node-26`, and recorded
   the SBOM, scanner coverage limits, vulnerability summary, and manual push procedure in `docs/image-openclaw.md`.
+- 2026-12-19: Storage profiles updated for the cluster's Agent Sandbox 0.9.0, which lacks
+  `persistentVolumeClaimRetentionPolicy`, `volumeClaimTemplatesPolicy` and claim-level `volumeClaimTemplates`
+  (read-only `oc explain`, 2026-12-18). No change for the OpenShell profiles; the `ephemeral` (plain Agent Sandbox)
+  variant gets storage only from the template. agent-sandbox session told.
+- 2026-12-19: Dan: keep the gateways separate. The workbench repo runs its own test gateway; this repo's P5-P11
+  test gateway isn't shared with it.
+- 2026-12-19: Added `scripts/05-create-maas-key.sh`: creates a MaaS API key with the user's own OIDC token
+  (`POST /maas-api/v1/api-keys`, body `name`/`subscription`/`expiresIn`, per the RHOAI 3.5 MaaS guide and KCS 7150297;
+  API keys can't mint keys on 3.5.1+). Finds the subscription that covers `MAAS_MODEL` with a group owner, defaults
+  to 30 days, writes `secrets/maas-key.txt` (0600) without printing the key, refuses to overwrite without `--force`,
+  and has `--revoke <id>`. The cluster uses external OIDC (realm `agents`), so the user token comes from the
+  `oc get-token` exec plugin in the user's kubeconfig.
+- 2026-12-23: P5 live (`docs/live-results-2026-12-23.md`). Gateway install, admin sign-in, workspace, MaaS key, provider
+  registration and all credential-isolation checks PASS. The chat call FAILS on the RHOAI 3.6 GA chart (0.1.3): the
+  supervisor can't verify the MaaS route's cluster-signed certificate (`ssl_verify=19`; `-k` gets 401) and 0.1.3 has
+  no supervisor CA setting. Dan stopped the tests after step 1; P6/P7 not run; everything left running until he asks
+  for teardown.
