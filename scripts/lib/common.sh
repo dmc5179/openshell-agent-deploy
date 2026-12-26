@@ -35,6 +35,7 @@ load_config() {
     [ "$AGENT" = "$AGENT_NAME" ] || die "AGENT does not match adapter AGENT_NAME"
     validate_profiles
     parse_maas_host
+    validate_maas_model
 }
 
 validate_profiles() {
@@ -62,14 +63,28 @@ validate_profiles() {
 
 parse_maas_host() {
     case "$MAAS_BASE_URL" in
-        https://*) MAAS_HOST="${MAAS_BASE_URL#https://}" ;;
+        https://*) MAAS_BASE_URL="${MAAS_BASE_URL%/}"; MAAS_HOST="${MAAS_BASE_URL#https://}" ;;
         *) die "MAAS_BASE_URL must use https://" ;;
     esac
-    MAAS_HOST="${MAAS_HOST%%/*}"
+    case "$MAAS_HOST" in
+        */*) die "MAAS_BASE_URL must contain the host only (for example, https://maas.example); do not include /v1 or /llm/.../v1" ;;
+    esac
     case "$MAAS_HOST" in
         '' | *:* | *[!A-Za-z0-9.-]*) die "MAAS_BASE_URL must contain a DNS host on port 443" ;;
     esac
     export MAAS_HOST
+}
+
+validate_maas_model() {
+    case "$MAAS_MODEL" in
+        '' | *[!A-Za-z0-9._-]* | [!A-Za-z0-9]*)
+            die "MAAS_MODEL must be non-empty and match ^[A-Za-z0-9][A-Za-z0-9._-]*$"
+            ;;
+    esac
+}
+
+maas_inference_url() {
+    printf '%s/llm/%s/v1\n' "$MAAS_BASE_URL" "$MAAS_MODEL"
 }
 
 print_command() {

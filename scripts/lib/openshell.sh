@@ -3,12 +3,13 @@
 # All OpenShell CLI syntax lives here so version-specific fixes remain local.
 
 sandbox_create() {
-    local image command_words=()
+    local image inference_url command_words=()
     image="$(image_reference)"
+    inference_url="$(maas_inference_url)"
     read -r -a command_words <<< "$MAIN_COMMAND"
     # VERIFY-0.1.3: confirm --from, --provider, --env, and argument ordering.
     osh sandbox create --name "$SANDBOX_NAME" --detach --from "$image" \
-        --provider maas --env "OPENAI_BASE_URL=${MAAS_BASE_URL%/}/v1" \
+        --provider maas --env "OPENAI_BASE_URL=$inference_url" \
         -- "${command_words[@]}"
 }
 

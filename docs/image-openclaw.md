@@ -25,6 +25,13 @@ timeout 1800 env DRY_RUN=0 \
 The script defaults to `DRY_RUN=1` and prints the complete `podman build`
 command. It never pushes.
 
+The image sets `OPENCLAW_DISABLE_CRON_HOST_EXECUTION=1` so command and script
+automations cannot run on the gateway host (from SAW `saw_core.py`). SAW also
+patches OpenClaw's temp-ancestor check for the group-writable `/sandbox` fsGroup
+volume (`images/saw-openclaw/patch-temp-ancestors.mjs`); that patch target does
+not exist in the pinned OpenClaw 2026.12.1-beta.4, which instead offers a
+`trustedWritableAncestors` option. Not adopted yet; see AGENTS.md.
+
 ## Verification
 
 Measured output from the local image:

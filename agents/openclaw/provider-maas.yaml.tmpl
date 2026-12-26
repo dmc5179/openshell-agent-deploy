@@ -17,10 +17,10 @@ endpoints:
     rules:
       - allow:
           method: GET
-          path: /v1/models
+          path: /llm/${MAAS_MODEL}/v1/models
       - allow:
           method: POST
-          path: /v1/chat/completions
+          path: /llm/${MAAS_MODEL}/v1/chat/completions
     enforcement: enforce
 binaries:
   - "${AGENT_BINARY}"

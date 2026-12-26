@@ -135,6 +135,7 @@ rhoai-maas session (see "Cluster rules").
 | P11 | Second agent (opencode or claude-code) using the same adapter layout | Same P7 checks pass with only `agents/<name>/` added | yes | todo |
 | P12 | Air-gapped variant: mirror agent images and policy, reuse platform `mirror/` patterns | Install from mirror with egress blocked | yes | todo |
 | P13 | Docs, tests, security review (opencode adversarial worker for policy and credential handling), publishing decision | Review findings closed; Dan approves publishing | no | todo |
+| P14 | From SAW: decide whether to set OpenClaw `trustedWritableAncestors` for the group-writable `/sandbox` fsGroup volume (SAW's temp-ancestor patch target is gone in OpenClaw 2026.12.1-beta.4); then the trusted-proxy gateway (oauth2-proxy, SAW `charts/openshell-saw/values.yaml:307-310`) | Embedded and gateway modes run with no temp-ancestor warning; gateway UI login works through the proxy | yes | todo |
 
 ## Out of scope
 

@@ -9,4 +9,7 @@ LABEL org.opencontainers.image.source="https://github.com/red-hat-data-services/
 
 COPY policy.yaml /etc/openshell/policy.yaml
 
+# Prevent command/script cron payloads from executing on the gateway host.
+ENV OPENCLAW_DISABLE_CRON_HOST_EXECUTION=1
+
 USER sandbox
