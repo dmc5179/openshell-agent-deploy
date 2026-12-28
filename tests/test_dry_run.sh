@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+unset AGENT IMAGE_REGISTRY
 
 TEST_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd -- "$TEST_DIR/.." && pwd)"
@@ -54,6 +55,141 @@ rg -F 'OPENAI_BASE_URL=https://maas.example.invalid/llm/test-model/v1' "$OUTPUT"
     printf 'FAIL: dry-run output contains bare MaaS host /v1 URL\n' >&2
     exit 1
 }
+rg -F 'forward start 18789 openclaw --background' "$OUTPUT" >/dev/null || {
+    printf 'FAIL: default UI forward no longer targets OpenClaw directly\n' >&2
+    exit 1
+}
+rg -F 'openclaw gateway --bind loopback --auth none --port 18789 --allow-unconfigured' "$OUTPUT" >/dev/null || {
+    printf 'FAIL: default OpenClaw command changed\n' >&2
+    exit 1
+}
+rg -F 'WARNING: OpenClaw UI is unauthenticated apart from OpenShell gateway access' "$OUTPUT" >/dev/null || {
+    printf 'FAIL: default unauthenticated UI warning is missing\n' >&2
+    exit 1
+}
+
+for secret_name in client cookie gateway; do
+    printf '%s-%s\n' "$MARKER" "$secret_name" > "$TMP_TEST/$secret_name-secret"
+    chmod 600 "$TMP_TEST/$secret_name-secret"
+done
+cat >> "$TMP_TEST/agent.env" <<EOF
+UI_AUTH=proxy
+KEYCLOAK_ISSUER=https://keycloak.example.invalid/realms/agents
+UI_EXTERNAL_ORIGIN=https://openclaw-ui.example.invalid
+UI_CLIENT_ID=openclaw-ui
+UI_ALLOWED_USERS=owner.example
+UI_CLIENT_SECRET_SOURCE=$TMP_TEST/client-secret
+UI_COOKIE_SECRET_SOURCE=$TMP_TEST/cookie-secret
+UI_GATEWAY_PASSWORD_SOURCE=$TMP_TEST/gateway-secret
+EOF
+
+PROXY_OUTPUT="$TMP_TEST/proxy-output"
+: > "$PROXY_OUTPUT"
+for script in 30-sandbox-create.sh 40-verify.sh 60-ui-proxy.sh; do
+    DRY_RUN=1 ENV_FILE="$TMP_TEST/agent.env" \
+        bash "$REPO_DIR/scripts/$script" >> "$PROXY_OUTPUT" 2>&1
+done
+
+for expected in \
+    '/usr/local/bin/start-openclaw-ui-proxy' \
+    'KEYCLOAK_ISSUER=https://keycloak.example.invalid/realms/agents' \
+    'UI_COOKIE_SECURE=true' \
+    'UI_PROXY_BIND=127.0.0.1' \
+    'policy update openclaw --add-endpoint keycloak.example.invalid:443' \
+    '/usr/local/bin/oauth2-proxy' \
+    'forward start 4180 openclaw --background' \
+    'https://openclaw-ui.example.invalid/oauth2/callback' \
+    'oauth2-proxy-audience' \
+    '(content redacted)'; do
+    rg -F "$expected" "$PROXY_OUTPUT" >/dev/null || {
+        printf 'FAIL: proxy dry-run output omitted %s\n' "$expected" >&2
+        exit 1
+    }
+done
+
+if UI_AUTH=proxy UI_PORT=18789 UI_PROXY_PORT=4180 \
+    bash -c '. "$1/scripts/lib/common.sh"; . "$1/scripts/lib/openshell.sh"; forward_start "$UI_PORT"' \
+    ui-forward-test "$REPO_DIR" > "$TMP_TEST/raw-forward-output" 2>&1; then
+    printf 'FAIL: proxy mode accepted a raw UI_PORT forward\n' >&2
+    exit 1
+fi
+rg -F 'refusing to forward raw UI_PORT=18789 while UI_AUTH=proxy' \
+    "$TMP_TEST/raw-forward-output" >/dev/null || {
+    printf 'FAIL: raw UI_PORT refusal did not explain the failure\n' >&2
+    exit 1
+}
+! rg -F "$MARKER" "$PROXY_OUTPUT" >/dev/null || {
+    printf 'FAIL: UI credential content was printed\n' >&2
+    exit 1
+}
+[ "$(rg -c 'content redacted' "$PROXY_OUTPUT")" -eq 3 ] || {
+    printf 'FAIL: proxy plan did not upload exactly three credential files\n' >&2
+    exit 1
+}
+
+sed 's|^UI_EXTERNAL_ORIGIN=.*|UI_EXTERNAL_ORIGIN=http://127.0.0.1:4180|' \
+    "$TMP_TEST/agent.env" > "$TMP_TEST/loopback.env"
+DRY_RUN=1 ENV_FILE="$TMP_TEST/loopback.env" \
+    bash "$REPO_DIR/scripts/30-sandbox-create.sh" > "$TMP_TEST/loopback-output" 2>&1
+for expected in \
+    'UI_EXTERNAL_ORIGIN=http://127.0.0.1:4180' \
+    'UI_COOKIE_SECURE=false'; do
+    rg -F "$expected" "$TMP_TEST/loopback-output" >/dev/null || {
+        printf 'FAIL: loopback proxy output omitted %s\n' "$expected" >&2
+        exit 1
+    }
+done
+
+CONFIG_HOME="$TMP_TEST/config-home"
+mkdir -p "$CONFIG_HOME/.openclaw"
+cat > "$CONFIG_HOME/.openclaw/openclaw.json" <<'EOF'
+{
+  "gateway": {
+    "auth": {"mode": "token", "token": "stale", "staleKey": true}
+  }
+}
+EOF
+HOME="$CONFIG_HOME" \
+UI_ALLOWED_USERS=' Owner.Example , SUPPORT ' \
+UI_EXTERNAL_ORIGIN=https://openclaw-ui.example.invalid \
+UI_GATEWAY_PASSWORD_FILE="$TMP_TEST/gateway-secret" \
+    node "$REPO_DIR/agents/openclaw/configure-trusted-proxy.mjs"
+jq -e '
+    .gateway.auth.mode == "trusted-proxy" and
+    .gateway.auth.trustedProxy.userHeader == "x-forwarded-email" and
+    .gateway.auth.trustedProxy.allowUsers == ["owner.example", "support"] and
+    .gateway.auth.trustedProxy.deviceAutoApprove.scopes == ["operator.read", "operator.write"] and
+    .gateway.trustedProxies == ["127.0.0.1/32", "::1/128"] and
+    .gateway.controlUi.allowedOrigins == ["https://openclaw-ui.example.invalid"] and
+    (.gateway.auth | keys | sort) == ["mode", "password", "trustedProxy"]
+' "$CONFIG_HOME/.openclaw/openclaw.json" >/dev/null || {
+    printf 'FAIL: trusted-proxy config renderer produced unexpected JSON\n' >&2
+    exit 1
+}
+[ "$(stat -c '%a' "$CONFIG_HOME/.openclaw/openclaw.json")" = 600 ] || {
+    printf 'FAIL: trusted-proxy config is not mode 0600\n' >&2
+    exit 1
+}
+! rg '^export OAUTH2_PROXY_COOKIE_SECRET=' \
+    "$REPO_DIR/agents/openclaw/start-ui-proxy.sh" >/dev/null || {
+    printf 'FAIL: cookie secret would leak into the OpenClaw environment\n' >&2
+    exit 1
+}
+rg 'OAUTH2_PROXY_COOKIE_SECRET=.*oauth2-proxy' \
+    "$REPO_DIR/agents/openclaw/start-ui-proxy.sh" >/dev/null || {
+    printf 'FAIL: cookie secret is not scoped to the oauth2-proxy child\n' >&2
+    exit 1
+}
+rg -F 'mktemp "${TMPDIR:-/tmp}/openclaw-ui-allowed-users.XXXXXX"' \
+    "$REPO_DIR/agents/openclaw/start-ui-proxy.sh" >/dev/null || {
+    printf 'FAIL: allowed-users file is not created with mktemp\n' >&2
+    exit 1
+}
+rg -F -- '--http-address="${UI_PROXY_BIND:-127.0.0.1}:${UI_PROXY_PORT}"' \
+    "$REPO_DIR/agents/openclaw/start-ui-proxy.sh" >/dev/null || {
+    printf 'FAIL: oauth2-proxy does not default to sandbox loopback\n' >&2
+    exit 1
+}
 
 for unsupported in ephemeral existing-pvc; do
     sed "s/^STORAGE_PROFILE=.*/STORAGE_PROFILE=$unsupported/" \
@@ -80,5 +216,18 @@ if DRY_RUN=1 ENV_FILE="$TMP_TEST/bad-model.env" \
     printf 'FAIL: invalid MAAS_MODEL was accepted\n' >&2
     exit 1
 fi
+
+sed "s|^KEYCLOAK_ISSUER=.*|KEYCLOAK_ISSUER='https://keycloak.example.invalid/bad path'|" \
+    "$TMP_TEST/agent.env" > "$TMP_TEST/bad-issuer.env"
+if DRY_RUN=1 ENV_FILE="$TMP_TEST/bad-issuer.env" \
+    bash "$REPO_DIR/scripts/30-sandbox-create.sh" > "$TMP_TEST/bad-issuer-output" 2>&1; then
+    printf 'FAIL: KEYCLOAK_ISSUER containing whitespace was accepted\n' >&2
+    exit 1
+fi
+rg -F 'KEYCLOAK_ISSUER must be an HTTPS URL with a DNS host and no whitespace' \
+    "$TMP_TEST/bad-issuer-output" >/dev/null || {
+    printf 'FAIL: bad issuer rejection did not explain the failure\n' >&2
+    exit 1
+}
 
 printf 'DRY-RUN-OK\n'

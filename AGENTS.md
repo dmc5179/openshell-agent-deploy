@@ -136,6 +136,7 @@ rhoai-maas session (see "Cluster rules").
 | P12 | Air-gapped variant: mirror agent images and policy, reuse platform `mirror/` patterns | Install from mirror with egress blocked | yes | todo |
 | P13 | Docs, tests, security review (opencode adversarial worker for policy and credential handling), publishing decision | Review findings closed; Dan approves publishing | no | todo |
 | P14 | From SAW: decide whether to set OpenClaw `trustedWritableAncestors` for the group-writable `/sandbox` fsGroup volume (SAW's temp-ancestor patch target is gone in OpenClaw 2026.12.1-beta.4); then the trusted-proxy gateway (oauth2-proxy, SAW `charts/openshell-saw/values.yaml:307-310`) | Embedded and gateway modes run with no temp-ancestor warning; gateway UI login works through the proxy | yes | todo |
+| P15 | S4 from SAW: OpenClaw web UI behind oauth2-proxy (Keycloak) with OpenClaw `trusted-proxy` auth, replacing the device-identity failure in gateway mode. Local: design, image/config, scripts, offline tests | Live: owner login works; lab-dev status recorded and denied; headerless loopback gateway request rejected; raw UI port forward refused; `openclaw agent` works in gateway mode | yes (live) | local implementation hardened; live test pending |
 
 ## Out of scope
 
@@ -198,3 +199,6 @@ Production support claims: OpenShell is Technology Preview and Kata with OpenShe
   supervisor can't verify the MaaS route's cluster-signed certificate (`ssl_verify=19`; `-k` gets 401) and 0.1.3 has
   no supervisor CA setting. Dan stopped the tests after step 1; P6/P7 not run; everything left running until he asks
   for teardown.
+- 2026-12-28: P15 local implementation done. Added an opt-in, digest-pinned oauth2-proxy beside OpenClaw, loopback-only
+  trusted-proxy configuration, Keycloak/client and credential dry-run helpers, policy/forward integration, offline
+  tests and a live test plan. No cluster or Keycloak calls were made; live test pending.

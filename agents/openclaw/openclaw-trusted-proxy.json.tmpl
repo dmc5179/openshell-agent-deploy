@@ -1,0 +1,31 @@
+{
+  "gateway": {
+    "trustedProxies": [
+      "127.0.0.1/32",
+      "::1/128"
+    ],
+    "controlUi": {
+      "allowedOrigins": [
+        "<ui-external-origin>"
+      ]
+    },
+    "auth": {
+      "mode": "trusted-proxy",
+      "password": "<from:UI_GATEWAY_PASSWORD_FILE>",
+      "trustedProxy": {
+        "userHeader": "x-forwarded-email",
+        "allowUsers": [
+          "<allowed-user>"
+        ],
+        "allowLoopback": true,
+        "deviceAutoApprove": {
+          "enabled": true,
+          "scopes": [
+            "operator.read",
+            "operator.write"
+          ]
+        }
+      }
+    }
+  }
+}

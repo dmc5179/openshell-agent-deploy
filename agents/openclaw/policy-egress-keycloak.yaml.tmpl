@@ -1,0 +1,10 @@
+---
+# P15 renders these placeholders only when UI_AUTH=proxy.
+version: 1
+network_policy:
+  egress:
+    - name: keycloak
+      host: "${KEYCLOAK_HOST}"
+      port: 443
+      binaries:
+        - "${UI_PROXY_BINARY}"

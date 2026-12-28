@@ -2,12 +2,17 @@
 # agents/openclaw/deployment/Containerfile.openshell:1-24. Kept the pinned base,
 # policy destination, and final USER sandbox; added provenance/adapter OCI labels
 # so the local derivative can be identified without changing runtime behavior.
+FROM quay.io/oauth2-proxy/oauth2-proxy@sha256:37c1570c0427e02fc7c947ef2c04e8995b8347b7abc9fcf1dbb4e376a4b221a7 AS oauth2_proxy
+
 FROM quay.io/aipcc/base-images/agentic/openclaw@sha256:6a93fb5d225a44990bbc6a8eb7f05e157550ac4e74496a42e709ec825e085189
 
 LABEL org.opencontainers.image.source="https://github.com/red-hat-data-services/agentic-starter-kits/tree/56605d6735d3e6ab9598e808fa2494b408b177e1/agents/openclaw/deployment" \
       io.openshell-agent-deploy.adapter="openclaw"
 
 COPY policy.yaml /etc/openshell/policy.yaml
+COPY --from=oauth2_proxy /bin/oauth2-proxy /usr/local/bin/oauth2-proxy
+COPY --chmod=0755 start-ui-proxy.sh /usr/local/bin/start-openclaw-ui-proxy
+COPY --chmod=0644 configure-trusted-proxy.mjs /usr/local/libexec/configure-openclaw-trusted-proxy.mjs
 
 # Prevent command/script cron payloads from executing on the gateway host.
 ENV OPENCLAW_DISABLE_CRON_HOST_EXECUTION=1

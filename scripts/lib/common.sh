@@ -31,9 +31,18 @@ load_config() {
     # shellcheck disable=SC1090
     . "$agent_file"
     require_vars AGENT_NAME SANDBOX_NAME IMAGE_REPO BASE_IMAGE MAIN_COMMAND \
-        AGENT_BINARY UI_PORT VERIFY_MODE VERIFY_TOKEN
+        AGENT_BINARY UI_PORT UI_PROXY_PORT UI_PROXY_BINARY UI_PROXY_COMMAND \
+        VERIFY_MODE VERIFY_TOKEN
     [ "$AGENT" = "$AGENT_NAME" ] || die "AGENT does not match adapter AGENT_NAME"
+    UI_AUTH="${UI_AUTH:-none}"
+    UI_PROXY_BIND="${UI_PROXY_BIND:-127.0.0.1}"
+    UI_CLIENT_SECRET_FILE="${UI_CLIENT_SECRET_FILE:-/sandbox/.config/openshell-ui/client-secret}"
+    UI_COOKIE_SECRET_FILE="${UI_COOKIE_SECRET_FILE:-/sandbox/.config/openshell-ui/cookie-secret}"
+    UI_GATEWAY_PASSWORD_FILE="${UI_GATEWAY_PASSWORD_FILE:-/sandbox/.config/openshell-ui/gateway-password}"
+    UI_ISSUER_CA_FILE="${UI_ISSUER_CA_FILE:-}"
+    UI_SECRET_WAIT_SECONDS="${UI_SECRET_WAIT_SECONDS:-300}"
     validate_profiles
+    validate_ui_proxy
     parse_maas_host
     validate_maas_model
 }
@@ -59,6 +68,64 @@ validate_profiles() {
             ;;
         *) die "RUNTIME_PROFILE must be runc or kata" ;;
     esac
+}
+
+validate_ui_proxy() {
+    case "$UI_AUTH" in
+        none) return ;;
+        proxy) ;;
+        *) die "UI_AUTH must be none or proxy" ;;
+    esac
+
+    require_vars KEYCLOAK_ISSUER UI_EXTERNAL_ORIGIN UI_CLIENT_ID UI_ALLOWED_USERS \
+        UI_CLIENT_SECRET_FILE UI_COOKIE_SECRET_FILE UI_GATEWAY_PASSWORD_FILE \
+        UI_SECRET_WAIT_SECONDS
+    [[ "$KEYCLOAK_ISSUER" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:][:cntrl:]]*)?$ ]] ||
+        die "KEYCLOAK_ISSUER must be an HTTPS URL with a DNS host and no whitespace"
+    local issuer_authority="${KEYCLOAK_ISSUER#https://}"
+    issuer_authority="${issuer_authority%%/*}"
+    KEYCLOAK_HOST="${issuer_authority%%:*}"
+    KEYCLOAK_PORT="${issuer_authority#*:}"
+    [ "$KEYCLOAK_PORT" != "$issuer_authority" ] || KEYCLOAK_PORT=443
+    case "$KEYCLOAK_HOST" in
+        '' | *[!A-Za-z0-9.-]*) die "KEYCLOAK_ISSUER must contain a DNS host" ;;
+    esac
+    case "$UI_EXTERNAL_ORIGIN" in
+        http://127.0.0.1:"$UI_PROXY_PORT" | http://localhost:"$UI_PROXY_PORT")
+            UI_COOKIE_SECURE=false
+            ;;
+        https://*)
+            local origin_authority="${UI_EXTERNAL_ORIGIN#https://}"
+            case "$origin_authority" in
+                '' | */* | *:* | *[!A-Za-z0-9.-]*) die "HTTPS UI_EXTERNAL_ORIGIN must be a DNS origin without a path or port" ;;
+            esac
+            UI_COOKIE_SECURE=true
+            ;;
+        *)
+            die "UI_EXTERNAL_ORIGIN must be HTTPS or loopback HTTP on UI_PROXY_PORT"
+            ;;
+    esac
+    [[ "$UI_ALLOWED_USERS" =~ ^[[:space:]]*[A-Za-z0-9@._+-]+[[:space:]]*(,[[:space:]]*[A-Za-z0-9@._+-]+[[:space:]]*)*$ ]] ||
+        die "UI_ALLOWED_USERS must be a comma-separated list of Keycloak user names"
+    case "$UI_PROXY_PORT:$UI_SECRET_WAIT_SECONDS" in
+        *[!0-9:]*) die "UI_PROXY_PORT and UI_SECRET_WAIT_SECONDS must be integers" ;;
+    esac
+    [ "$UI_PROXY_PORT" -ge 1 ] && [ "$UI_PROXY_PORT" -le 65535 ] ||
+        die "UI_PROXY_PORT must be between 1 and 65535"
+    local file
+    for file in "$UI_CLIENT_SECRET_FILE" "$UI_COOKIE_SECRET_FILE" "$UI_GATEWAY_PASSWORD_FILE"; do
+        case "$file" in
+            /sandbox/*) ;;
+            *) die "UI credential destinations must be under /sandbox" ;;
+        esac
+    done
+    if [ -n "$UI_ISSUER_CA_FILE" ]; then
+        case "$UI_ISSUER_CA_FILE" in
+            /sandbox/*) ;;
+            *) die "UI_ISSUER_CA_FILE must be under /sandbox" ;;
+        esac
+    fi
+    export KEYCLOAK_HOST KEYCLOAK_PORT UI_COOKIE_SECURE
 }
 
 parse_maas_host() {
