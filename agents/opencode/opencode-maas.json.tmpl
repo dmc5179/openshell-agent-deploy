@@ -1,0 +1,20 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "openai": {
+      "name": "RHOAI Models-as-a-Service",
+      "options": {
+        "baseURL": "{env:OPENAI_BASE_URL}",
+        "apiKey": "{env:OPENAI_API_KEY}"
+      },
+      "models": {
+        "${MAAS_MODEL}": {
+          "name": "${MAAS_MODEL}"
+        }
+      }
+    }
+  },
+  "enabled_providers": [
+    "openai"
+  ]
+}

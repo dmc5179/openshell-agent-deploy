@@ -1,0 +1,28 @@
+---
+# OpenAI-compatible RHOAI MaaS profile. OpenShell exposes OPENAI_API_KEY as a
+# supervisor-resolved placeholder and OPENAI_BASE_URL as
+# https://<maas-host>/llm/<model>/v1; neither value is written into the image.
+id: maas-openai
+display_name: RHOAI Models-as-a-Service
+category: inference
+inference_capable: true
+credentials:
+  - name: api_key
+    env_vars: [OPENAI_API_KEY]
+    required: true
+    auth_style: bearer
+    header_name: authorization
+endpoints:
+  - host: "${MAAS_HOST}"
+    port: 443
+    protocol: rest
+    rules:
+      - allow:
+          method: GET
+          path: /llm/${MAAS_MODEL}/v1/models
+      - allow:
+          method: POST
+          path: /llm/${MAAS_MODEL}/v1/chat/completions
+    enforcement: enforce
+binaries:
+  - "${AGENT_BINARY}"

@@ -256,4 +256,105 @@ rg -F 'KEYCLOAK_ISSUER must be an HTTPS URL with a DNS host and no whitespace' \
     exit 1
 }
 
+# The second adapter must use the same create/provider interface while
+# selecting its own policy binary and non-interactive verification command.
+sed -e 's/^AGENT=.*/AGENT=opencode/' \
+    -e '/^UI_AUTH=/d' \
+    "$TMP_TEST/agent.env" > "$TMP_TEST/opencode.env"
+OPENCODE_OUTPUT="$TMP_TEST/opencode-output"
+for script in 30-sandbox-create.sh 40-verify.sh; do
+    DRY_RUN=1 ENV_FILE="$TMP_TEST/opencode.env" \
+        bash "$REPO_DIR/scripts/$script" >> "$OPENCODE_OUTPUT" 2>&1
+done
+OPENCODE_CREATE_LINE="$(rg 'sandbox create --name opencode' "$OPENCODE_OUTPUT" | head -n 1)"
+for expected in \
+    '--provider maas' \
+    'OPENAI_BASE_URL=https://maas.example.invalid/llm/test-model/v1' \
+    'OPENCODE_CONFIG_CONTENT=' \
+    '-- opencode serve --hostname 127.0.0.1 --port 4096'; do
+    rg -F -- "$expected" <<< "$OPENCODE_CREATE_LINE" >/dev/null || {
+        printf 'FAIL: OpenCode create dry-run omitted %s\n' "$expected" >&2
+        exit 1
+    }
+done
+jq -e '
+    .provider.openai.options.baseURL == "{env:OPENAI_BASE_URL}" and
+    .provider.openai.options.apiKey == "{env:OPENAI_API_KEY}" and
+    .provider.openai.models."${MAAS_MODEL}".name == "${MAAS_MODEL}" and
+    .enabled_providers == ["openai"]
+' "$REPO_DIR/agents/opencode/opencode-maas.json.tmpl" >/dev/null || {
+    printf 'FAIL: OpenCode MaaS config does not use environment references\n' >&2
+    exit 1
+}
+OPENCODE_VERIFY_LINE="$(rg 'sandbox exec --name opencode' "$OPENCODE_OUTPUT" | head -n 1)"
+for expected in \
+    '--no-tty -- /usr/local/bin/opencode run' \
+    '--model openai/test-model' \
+    'OPENCODE_OK'; do
+    rg -F -- "$expected" <<< "$OPENCODE_VERIFY_LINE" >/dev/null || {
+        printf 'FAIL: OpenCode verify dry-run omitted %s\n' "$expected" >&2
+        exit 1
+    }
+done
+sed -e 's|${MAAS_HOST}|maas.example.invalid|g' \
+    -e 's|${AGENT_BINARY}|/usr/local/bin/opencode|g' \
+    "$REPO_DIR/agents/opencode/policy-egress-maas.yaml.tmpl" > "$TMP_TEST/opencode-policy.yaml"
+rg -F 'path: "/usr/local/bin/opencode"' "$TMP_TEST/opencode-policy.yaml" >/dev/null || {
+    printf 'FAIL: rendered OpenCode policy omitted its native binary\n' >&2
+    exit 1
+}
+
+# Agent-side tracing is opt-in: it adds one provider, bounded host egress, and
+# non-secret configuration. The token remains a provider-resolved placeholder.
+cat >> "$TMP_TEST/opencode.env" <<EOF
+TRACING=mlflow
+MLFLOW_TRACKING_URI=https://mlflow.example.invalid/mlflow
+MLFLOW_EXPERIMENT_NAME=test-agent-traces
+MLFLOW_WORKSPACE=test-workspace
+MLFLOW_TOKEN_FILE=$TMP_TEST/mlflow-token
+EOF
+printf '%s-mlflow\n' "$MARKER" > "$TMP_TEST/mlflow-token"
+chmod 600 "$TMP_TEST/mlflow-token"
+TRACING_OUTPUT="$TMP_TEST/tracing-output"
+for script in 20-provider.sh 30-sandbox-create.sh; do
+    DRY_RUN=1 ENV_FILE="$TMP_TEST/opencode.env" \
+        bash "$REPO_DIR/scripts/$script" >> "$TRACING_OUTPUT" 2>&1
+done
+for expected in \
+    'provider create --name mlflow --type mlflow-rhoai --credential MLFLOW_TRACKING_TOKEN' \
+    'MLFLOW_TRACKING_TOKEN=<redacted>' \
+    '--provider mlflow' \
+    'TRACING=mlflow' \
+    'MLFLOW_TRACKING_URI=https://mlflow.example.invalid/mlflow' \
+    'MLFLOW_EXPERIMENT_NAME=test-agent-traces' \
+    'MLFLOW_WORKSPACE=test-workspace' \
+    '@mlflow/opencode'; do
+    rg -F -- "$expected" "$TRACING_OUTPUT" >/dev/null || {
+        printf 'FAIL: MLflow tracing dry-run omitted %s\n' "$expected" >&2
+        exit 1
+    }
+done
+! rg -F "$MARKER-mlflow" "$TRACING_OUTPUT" >/dev/null || {
+    printf 'FAIL: MLflow token content was printed\n' >&2
+    exit 1
+}
+TRACING_POLICY="$TMP_TEST/tracing-policy.yaml"
+sed -e 's|${MAAS_HOST}|maas.example.invalid|g' \
+    -e 's|${MLFLOW_HOST}|mlflow.example.invalid|g' \
+    -e 's|${AGENT_BINARY}|/usr/local/bin/opencode|g' \
+    "$REPO_DIR/agents/opencode/policy-egress-maas-mlflow.yaml.tmpl" > "$TRACING_POLICY"
+jq -n --rawfile policy "$TRACING_POLICY" '$policy' >/dev/null
+rg -F 'host: "mlflow.example.invalid"' "$TRACING_POLICY" >/dev/null || {
+    printf 'FAIL: tracing policy omitted the MLflow host\n' >&2
+    exit 1
+}
+[ "$(rg -c 'path: "/usr/local/bin/opencode"' "$TRACING_POLICY")" -eq 2 ] || {
+    printf 'FAIL: tracing policy is not restricted to the OpenCode binary\n' >&2
+    exit 1
+}
+! rg -F -- '--provider mlflow' "$OUTPUT" >/dev/null || {
+    printf 'FAIL: default tracing-off path attached the MLflow provider\n' >&2
+    exit 1
+}
+
 printf 'DRY-RUN-OK\n'

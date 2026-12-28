@@ -1,0 +1,24 @@
+---
+# UNVERIFIED against OpenShell 0.1.3 and RHOAI 3.6; see docs/mlflow-tracing.md.
+id: mlflow-rhoai
+display_name: RHOAI MLflow tracing
+category: observability
+inference_capable: false
+credentials:
+  - name: token
+    env_vars: [MLFLOW_TRACKING_TOKEN]
+    required: true
+    auth_style: bearer
+    header_name: authorization
+endpoints:
+  - host: "${MLFLOW_HOST}"
+    port: 443
+    path: /**
+    protocol: rest
+    enforcement: enforce
+    rules:
+      - allow: {method: GET, path: "**"}
+      - allow: {method: POST, path: "**"}
+      - allow: {method: OPTIONS, path: "**"}
+binaries:
+  - "${AGENT_BINARY}"

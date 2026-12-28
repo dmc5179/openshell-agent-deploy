@@ -42,10 +42,12 @@ load_config() {
     UI_GATEWAY_PASSWORD_FILE="${UI_GATEWAY_PASSWORD_FILE:-/sandbox/.config/openshell-ui/gateway-password}"
     UI_ISSUER_CA_FILE="${UI_ISSUER_CA_FILE:-}"
     UI_SECRET_WAIT_SECONDS="${UI_SECRET_WAIT_SECONDS:-300}"
+    TRACING="${TRACING:-none}"
     validate_profiles
     validate_ui_proxy
     parse_maas_host
     validate_maas_model
+    validate_tracing
 }
 
 validate_sandbox_name() {
@@ -156,6 +158,34 @@ validate_maas_model() {
     esac
 }
 
+validate_tracing() {
+    case "$TRACING" in
+        none) return ;;
+        mlflow) ;;
+        *) die "TRACING must be none or mlflow" ;;
+    esac
+    [ "$UI_AUTH" != proxy ] || die "TRACING=mlflow cannot be combined with UI_AUTH=proxy yet"
+    require_vars MLFLOW_TRACKING_URI MLFLOW_EXPERIMENT_NAME MLFLOW_WORKSPACE MLFLOW_TOKEN_FILE
+    case "$MLFLOW_TRACKING_URI" in
+        https://*) ;;
+        *) die "MLFLOW_TRACKING_URI must use https://" ;;
+    esac
+    local authority="${MLFLOW_TRACKING_URI#https://}"
+    authority="${authority%%/*}"
+    case "$authority" in
+        '' | *:* | *@* | *[!A-Za-z0-9.-]*)
+            die "MLFLOW_TRACKING_URI must use a DNS host on port 443 without credentials"
+            ;;
+    esac
+    case "$MLFLOW_TRACKING_URI" in
+        *\?* | *\#* | *[[:space:]]*)
+            die "MLFLOW_TRACKING_URI must not contain query, fragment, or whitespace"
+            ;;
+    esac
+    MLFLOW_HOST="$authority"
+    export MLFLOW_HOST
+}
+
 maas_inference_url() {
     printf '%s/llm/%s/v1\n' "$MAAS_BASE_URL" "$MAAS_MODEL"
 }
@@ -173,16 +203,27 @@ run() {
     fi
 }
 
-run_with_key_file() {
-    local key_file="$1"
-    shift
-    printf '+ OPENAI_API_KEY=<redacted>'
+run_with_credential_file() {
+    local credential_name="$1" credential_file="$2" credential_value
+    shift 2
+    case "$credential_name" in
+        OPENAI_API_KEY | MLFLOW_TRACKING_TOKEN) ;;
+        *) die "unsupported credential environment name: $credential_name" ;;
+    esac
+    printf '+ %s=<redacted>' "$credential_name"
     printf ' %q' "$@"
     printf '\n'
     if [ "$DRY_RUN" = 0 ]; then
-        [ -r "$key_file" ] || die "MAAS_KEY_FILE is not readable: $key_file"
-        OPENAI_API_KEY="$(tr -d '\r\n' < "$key_file")" "$@"
+        [ -r "$credential_file" ] || die "credential file is not readable: $credential_file"
+        credential_value="$(tr -d '\r\n' < "$credential_file")"
+        env "$credential_name=$credential_value" "$@"
     fi
+}
+
+run_with_key_file() {
+    local key_file="$1"
+    shift
+    run_with_credential_file OPENAI_API_KEY "$key_file" "$@"
 }
 
 osh() {

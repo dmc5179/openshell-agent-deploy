@@ -11,10 +11,12 @@ dry run; P4 build evidence and scan results are in `docs/image-openclaw.md`.
 
 The image sets `OPENCLAW_DISABLE_CRON_HOST_EXECUTION=1` so command and script
 automations cannot run on the gateway host (from SAW `saw_core.py`). SAW also
-patches OpenClaw's temp-ancestor check for the group-writable `/sandbox` fsGroup
-volume (`images/saw-openclaw/patch-temp-ancestors.mjs`); that patch target does
-not exist in the pinned OpenClaw 2026.12.1-beta.4, which instead offers a
-`trustedWritableAncestors` option. Not adopted yet; see AGENTS.md.
+patches an older OpenClaw temp-ancestor check for the group-writable `/sandbox`
+fsGroup volume (`images/saw-openclaw/patch-temp-ancestors.mjs`). That patch
+target does not exist in the pinned OpenClaw 2026.12.1-beta.4. This build's
+`trustedWritableAncestors` is limited to package-update temporary workspaces
+and cannot configure the log/general temp checker. See
+`docs/openclaw-sandbox-permissions.md`.
 
 P15 added an opt-in `UI_AUTH=proxy` image path. **It was closed as not viable on 2026-12-28** (OpenClaw rejects the proxied UI through the OpenShell forward); do not enable it. It runs digest-pinned
 oauth2-proxy on port 4180 in front of loopback-only OpenClaw port 18789,

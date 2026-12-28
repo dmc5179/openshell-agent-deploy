@@ -3,7 +3,8 @@
 # All OpenShell CLI syntax lives here so version-specific fixes remain local.
 
 sandbox_create() {
-    local image inference_url command policy_template policy_file rc command_words=() ui_env_args=()
+    local image inference_url command policy_template policy_file rc opencode_config
+    local command_words=() ui_env_args=() agent_env_args=() tracing_args=()
     image="$(image_reference)"
     inference_url="$(maas_inference_url)"
     command="$MAIN_COMMAND"
@@ -26,20 +27,40 @@ sandbox_create() {
             --env "UI_SECRET_WAIT_SECONDS=$UI_SECRET_WAIT_SECONDS"
         )
     fi
+    if [ "$VERIFY_MODE" = opencode-reply-token ]; then
+        opencode_config="$(sed -e "s|\${MAAS_MODEL}|$MAAS_MODEL|g" \
+            "$REPO_DIR/agents/$AGENT/opencode-maas.json.tmpl" | jq -c .)"
+        if [ "$TRACING" = mlflow ]; then
+            opencode_config="$(jq -c '. + {plugin: ["@mlflow/opencode"]}' <<< "$opencode_config")"
+        fi
+        agent_env_args=(--env "OPENCODE_CONFIG_CONTENT=$opencode_config")
+    fi
     read -r -a command_words <<< "$command"
     policy_template="$REPO_DIR/agents/$AGENT/policy-egress-maas.yaml.tmpl"
     if [ "$UI_AUTH" = proxy ]; then
         policy_template="$REPO_DIR/agents/$AGENT/policy-egress-keycloak.yaml.tmpl"
+    elif [ "$TRACING" = mlflow ]; then
+        policy_template="$REPO_DIR/agents/$AGENT/policy-egress-maas-mlflow.yaml.tmpl"
+        tracing_args=(
+            --provider mlflow
+            --env "TRACING=mlflow"
+            --env "MLFLOW_TRACKING_URI=$MLFLOW_TRACKING_URI"
+            --env "MLFLOW_EXPERIMENT_NAME=$MLFLOW_EXPERIMENT_NAME"
+            --env "MLFLOW_WORKSPACE=$MLFLOW_WORKSPACE"
+        )
     fi
     policy_file="$(mktemp "${TMPDIR:-/tmp}/openshell-policy.XXXXXX.yaml")"
     sed -e "s|\${MAAS_HOST}|$MAAS_HOST|g" \
         -e "s|\${AGENT_BINARY}|$AGENT_BINARY|g" \
         -e "s|\${KEYCLOAK_HOST}|${KEYCLOAK_HOST:-}|g" \
+        -e "s|\${MLFLOW_HOST}|${MLFLOW_HOST:-}|g" \
         -e "s|\${UI_PROXY_BINARY}|$UI_PROXY_BINARY|g" \
         "$policy_template" > "$policy_file"
     if osh sandbox create --name "$SANDBOX_NAME" --from "$image" \
         --provider maas --policy "$policy_file" \
-        --env "OPENAI_BASE_URL=$inference_url" "${ui_env_args[@]}" \
+        --env "OPENAI_BASE_URL=$inference_url" "${agent_env_args[@]}" \
+        "${tracing_args[@]}" \
+        "${ui_env_args[@]}" \
         --detach --no-tty -- "${command_words[@]}"; then
         rc=0
     else
@@ -49,7 +70,7 @@ sandbox_create() {
     return "$rc"
 }
 
-sandbox_exec() {
+sandbox_verify_openclaw() {
     local config_file rc
     config_file="$(mktemp "${TMPDIR:-/tmp}/openclaw-local-config.XXXXXX.json")"
     jq -n --arg base_url "$(maas_inference_url)" --arg model "$MAAS_MODEL" '{
@@ -82,6 +103,20 @@ sandbox_exec() {
         "Reply with exactly ${VERIFY_TOKEN}"
 }
 
+sandbox_verify_opencode() {
+    osh sandbox exec --name "$SANDBOX_NAME" --no-tty -- \
+        "$AGENT_BINARY" run --model "openai/$MAAS_MODEL" \
+        "Reply with exactly ${VERIFY_TOKEN}"
+}
+
+sandbox_exec() {
+    case "$VERIFY_MODE" in
+        reply-token) sandbox_verify_openclaw ;;
+        opencode-reply-token) sandbox_verify_opencode ;;
+        *) die "unsupported VERIFY_MODE: $VERIFY_MODE" ;;
+    esac
+}
+
 forward_start() {
     local port
     if [ "$#" -gt 0 ]; then
@@ -97,7 +132,11 @@ forward_start() {
         [ "$port" = "$UI_PROXY_PORT" ] ||
             die "UI_AUTH=proxy permits forwarding only UI_PROXY_PORT=$UI_PROXY_PORT"
     else
-        printf 'WARNING: OpenClaw UI is unauthenticated apart from OpenShell gateway access; keep the forward on 127.0.0.1 and stop it when done (UI_AUTH=proxy was closed as not viable).\n' >&2
+        if [ "$AGENT_NAME" = openclaw ]; then
+            printf 'WARNING: OpenClaw UI is unauthenticated apart from OpenShell gateway access; keep the forward on 127.0.0.1 and stop it when done (UI_AUTH=proxy was closed as not viable).\n' >&2
+        else
+            printf 'WARNING: %s UI/API is unauthenticated apart from OpenShell gateway access; keep the forward on 127.0.0.1 and stop it when done.\n' "$AGENT_NAME" >&2
+        fi
     fi
     osh forward start "$port" "$SANDBOX_NAME" -d
 }
@@ -176,6 +215,27 @@ provider_create() {
     if osh profile lint -f "$profile_file" && osh profile import -f "$profile_file" &&
         osh_with_key_file provider create --name maas --type maas-openai \
             --credential OPENAI_API_KEY; then
+        rc=0
+    else
+        rc=$?
+    fi
+    rm -f -- "$profile_file"
+    [ "$rc" -eq 0 ] || return "$rc"
+    if [ "$TRACING" = mlflow ]; then
+        mlflow_provider_create
+    fi
+}
+
+mlflow_provider_create() {
+    local profile_file rc
+    profile_file="$(mktemp "${TMPDIR:-/tmp}/openshell-mlflow-profile.XXXXXX.yaml")"
+    sed -e "s|\${MLFLOW_HOST}|$MLFLOW_HOST|g" \
+        -e "s|\${AGENT_BINARY}|$AGENT_BINARY|g" \
+        "$REPO_DIR/agents/$AGENT/provider-mlflow.yaml.tmpl" > "$profile_file"
+    if osh profile lint -f "$profile_file" && osh profile import -f "$profile_file" &&
+        run_with_credential_file MLFLOW_TRACKING_TOKEN "$MLFLOW_TOKEN_FILE" \
+            "$OPENSHELL_BIN" -g "$GATEWAY" provider create --name mlflow \
+            --type mlflow-rhoai --credential MLFLOW_TRACKING_TOKEN; then
         rc=0
     else
         rc=$?

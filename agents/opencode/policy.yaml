@@ -1,0 +1,10 @@
+---
+# Default-deny image policy. The MaaS endpoint is added by the create-time
+# policy after its host is known.
+version: 1
+filesystem_policy:
+  include_workdir: true
+  read_only: [/usr, /lib, /proc, /etc, /var/log, /dev/urandom]
+  read_write: [/sandbox, /workspace, /tmp, /var/tmp, /dev/null]
+landlock:
+  compatibility: best_effort
