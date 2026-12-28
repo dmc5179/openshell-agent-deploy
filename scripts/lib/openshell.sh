@@ -97,7 +97,7 @@ forward_start() {
         [ "$port" = "$UI_PROXY_PORT" ] ||
             die "UI_AUTH=proxy permits forwarding only UI_PROXY_PORT=$UI_PROXY_PORT"
     else
-        printf 'WARNING: OpenClaw UI is unauthenticated apart from OpenShell gateway access; UI_AUTH=proxy is recommended.\n' >&2
+        printf 'WARNING: OpenClaw UI is unauthenticated apart from OpenShell gateway access; keep the forward on 127.0.0.1 and stop it when done (UI_AUTH=proxy was closed as not viable).\n' >&2
     fi
     osh forward start "$port" "$SANDBOX_NAME" -d
 }
