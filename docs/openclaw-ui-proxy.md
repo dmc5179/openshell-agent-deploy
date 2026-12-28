@@ -2,6 +2,11 @@
 
 ## Status and evidence
 
+**Closed 2026-12-28: not viable on the pinned OpenClaw version.** The live test (see "Live result
+2026-12-28" below) showed that OpenClaw rejects every proxied request because the OpenShell forward
+reaches the sandbox from loopback. The UI was dropped; `UI_AUTH=proxy` stays in the repository as
+reference only and should not be enabled. Use the embedded agent (`openclaw agent --local`).
+
 This is the local P15 design and implementation. No cluster or Keycloak calls
 were made. The image digest and binary path were measured locally with
 `skopeo`; the process topology and configuration were code-read from SAW. Live
@@ -33,6 +38,31 @@ Layer inspection found `/bin/oauth2-proxy`, and its local `--help` confirmed
 `--client-secret-file`, PKCE, issuer CA, preferred claim, user-header and
 allowlist flags. Version 7.9.0 is the SAW version
 (`charts/openshell-saw/values.yaml:312-318`).
+
+### Local image check (2026-12-28)
+
+The built image (OpenClaw from the pinned base, oauth2-proxy v7.9.0) was run
+locally with `podman run --network none` and dummy secrets:
+
+- `configure-openclaw-trusted-proxy.mjs` followed by `openclaw config validate`
+  printed `Config valid`, so the trusted-proxy keys above are accepted by this
+  OpenClaw version.
+- The gateway serves the static control-UI shell at `/` without identity
+  (HTTP 200); authentication is enforced on gateway-authenticated routes and
+  the WebSocket upgrade. The live "no identity header" check must therefore
+  use the WebSocket or an authenticated route, not `/`.
+- **Client attribution is required.** A request from a trusted proxy address
+  must carry `X-Forwarded-For` whose resolved client IP is *not* loopback;
+  otherwise the gateway answers 403 `proxy_attribution_required`
+  ("Proxy client attribution is required", `dist/ingress-attribution-*.mjs`:
+  `if(!r||isLoopbackAddress(r))return unattributableProxy(n)`). With
+  `X-Forwarded-For: 203.0.113.5` the same request is accepted.
+  oauth2-proxy appends the address of the connection it received. If the
+  OpenShell forward delivers browser traffic to oauth2-proxy from loopback,
+  the gateway rejects every proxied request on this OpenClaw version. If the
+  forward arrives from the supervisor pod's address (0.1.3 runs the supervisor
+  in a separate pod), attribution works, but oauth2-proxy must then listen on
+  the pod interface (`UI_PROXY_BIND=0.0.0.0`). The live test decides which.
 
 The reason for P15 is reproduced in
 `docs/live-results-2026-12-23.md:89-94`: gateway-mode CLI calls failed with
@@ -250,3 +280,42 @@ All commands below are future operator steps. They were not run for this task.
 10. Repeat with one denied network target and with Keycloak unavailable. Pass:
     oauth2-proxy can reach only the configured issuer host on 443, fails closed,
     and never disables issuer TLS verification.
+
+## Live result 2026-12-28 (sign-in only, no MaaS turn)
+
+Run on the lab cluster (RHOAI 3.6 GA OpenShell, chart 0.1.3, CLI 0.1.7) with the image built from commit
+`ec19575`. oauth2-proxy was bound to `127.0.0.1:4180`; policy egress was Keycloak:443 only, for
+`/usr/local/bin/oauth2-proxy`.
+
+| Check | Result |
+|---|---|
+| Image push by digest, temporary push SA/rolebinding/authfile removed | PASS |
+| OCSF shows `ALLOWED /usr/local/bin/oauth2-proxy -> <keycloak>:443 [policy:keycloak]` | PASS |
+| `openshell forward start 127.0.0.1:4180` reaches a loopback-bound oauth2-proxy | PASS (the forward arrives from `127.0.0.1` inside the sandbox) |
+| Unauthenticated request | PASS: 302 to the issuer, exact callback, PKCE S256 |
+| Owner sign-in (`lab-admin`) | Keycloak and oauth2-proxy PASS: `[AuthSuccess] ... email:lab-admin ... PreferredUsername:lab-admin ... id_token:true` |
+| Owner reaches the OpenClaw UI | **FAIL**: OpenClaw 403 `proxy_attribution_required` |
+| Non-allowlisted user (`lab-dev`) | PASS: `[AuthFailure] Invalid authentication via OAuth2: unauthorized`, HTTP 403 on `/oauth2/callback`; nothing reaches OpenClaw |
+| Proxy mode refuses forwarding the raw gateway port | PASS: `ERROR: refusing to forward raw UI_PORT=18789 while UI_AUTH=proxy` |
+| `openclaw agent` through the gateway password | not run (blocked by the 403) |
+
+### Blocker: OpenClaw client attribution
+
+OpenClaw (pinned image) accepts trusted-proxy identity only when the proxy connects from loopback
+(a pod-interface source is rejected as `trusted_proxy_local_interface_source`) **and** the client IP
+resolved from `X-Forwarded-For` is not loopback (`ingress-attribution-*.mjs`). The OpenShell forward
+always delivers the browser connection to the sandbox from `127.0.0.1`, so oauth2-proxy forwards
+`X-Forwarded-For: 127.0.0.1` and every proxied request is rejected. The design therefore does not work
+end to end on this OpenClaw version with OpenShell port forwarding. Options are a design decision and
+are tracked in `AGENTS.md` P15.
+
+### Open security question: direct loopback access to the gateway
+
+From inside the sandbox, a WebSocket upgrade to `127.0.0.1:18789` with **no identity headers** was
+accepted (HTTP 101). OpenClaw classifies such a connection as `direct-local`, which in trusted-proxy
+mode is expected to authenticate with `gateway.auth.password` inside the gateway protocol. So any
+process in the sandbox can reach the gateway without passing oauth2-proxy, and protection depends
+entirely on OpenClaw's in-protocol password check. Whether an unauthenticated `direct-local` client is
+actually refused after the upgrade is **UNVERIFIED**; it was not probed further and needs its own
+approved live test. The threat notes above already accept that same-UID code can read the password;
+this question is about any other in-sandbox process or binary that does not.

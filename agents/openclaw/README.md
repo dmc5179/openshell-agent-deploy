@@ -16,7 +16,7 @@ volume (`images/saw-openclaw/patch-temp-ancestors.mjs`); that patch target does
 not exist in the pinned OpenClaw 2026.12.1-beta.4, which instead offers a
 `trustedWritableAncestors` option. Not adopted yet; see AGENTS.md.
 
-P15 adds an opt-in `UI_AUTH=proxy` image path. It runs digest-pinned
+P15 added an opt-in `UI_AUTH=proxy` image path. **It was closed as not viable on 2026-12-28** (OpenClaw rejects the proxied UI through the OpenShell forward); do not enable it. It runs digest-pinned
 oauth2-proxy on port 4180 in front of loopback-only OpenClaw port 18789,
 configures OpenClaw trusted-proxy authentication, and preserves the existing
 command when proxy mode is off. The allowlist contains lowercased Keycloak
