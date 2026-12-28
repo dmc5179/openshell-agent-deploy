@@ -8,4 +8,3 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 load_config
 printf 'Storage profile %s is configured gateway-wide.\n' "$STORAGE_PROFILE"
 sandbox_create
-policy_update

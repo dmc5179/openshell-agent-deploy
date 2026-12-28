@@ -34,6 +34,7 @@ load_config() {
         AGENT_BINARY UI_PORT UI_PROXY_PORT UI_PROXY_BINARY UI_PROXY_COMMAND \
         VERIFY_MODE VERIFY_TOKEN
     [ "$AGENT" = "$AGENT_NAME" ] || die "AGENT does not match adapter AGENT_NAME"
+    validate_sandbox_name
     UI_AUTH="${UI_AUTH:-none}"
     UI_PROXY_BIND="${UI_PROXY_BIND:-127.0.0.1}"
     UI_CLIENT_SECRET_FILE="${UI_CLIENT_SECRET_FILE:-/sandbox/.config/openshell-ui/client-secret}"
@@ -45,6 +46,11 @@ load_config() {
     validate_ui_proxy
     parse_maas_host
     validate_maas_model
+}
+
+validate_sandbox_name() {
+    [ "${#SANDBOX_NAME}" -le 19 ] ||
+        die "SANDBOX_NAME must be at most 19 characters for OpenShell 0.1.3"
 }
 
 validate_profiles() {
@@ -188,5 +194,9 @@ osh_with_key_file() {
 }
 
 image_reference() {
-    printf '%s/%s:latest\n' "${IMAGE_REGISTRY%/}" "$IMAGE_REPO"
+    if [ -n "${IMAGE_REFERENCE:-}" ]; then
+        printf '%s\n' "$IMAGE_REFERENCE"
+    else
+        printf '%s/%s:latest\n' "${IMAGE_REGISTRY%/}" "$IMAGE_REPO"
+    fi
 }

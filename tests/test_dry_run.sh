@@ -55,8 +55,24 @@ rg -F 'OPENAI_BASE_URL=https://maas.example.invalid/llm/test-model/v1' "$OUTPUT"
     printf 'FAIL: dry-run output contains bare MaaS host /v1 URL\n' >&2
     exit 1
 }
-rg -F 'forward start 18789 openclaw --background' "$OUTPUT" >/dev/null || {
+rg -F 'forward start 18789 openclaw -d' "$OUTPUT" >/dev/null || {
     printf 'FAIL: default UI forward no longer targets OpenClaw directly\n' >&2
+    exit 1
+}
+CREATE_LINE="$(rg 'sandbox create --name openclaw' "$OUTPUT" | head -n 1)"
+for expected in '--policy' '--no-tty' '-- openclaw'; do
+    rg -F -- "$expected" <<< "$CREATE_LINE" >/dev/null || {
+        printf 'FAIL: sandbox create dry-run omitted %s\n' "$expected" >&2
+        exit 1
+    }
+done
+rg -F 'agent --local --agent main' "$OUTPUT" >/dev/null || {
+    printf 'FAIL: verify dry-run does not use the embedded local agent\n' >&2
+    exit 1
+}
+rg -F 'sandbox exec --name openclaw --no-tty -- openclaw --profile local config patch --stdin' \
+    "$OUTPUT" >/dev/null || {
+    printf 'FAIL: verify dry-run does not stream the local profile patch over stdin\n' >&2
     exit 1
 }
 rg -F 'openclaw gateway --bind loopback --auth none --port 18789 --allow-unconfigured' "$OUTPUT" >/dev/null || {
@@ -95,17 +111,27 @@ for expected in \
     'KEYCLOAK_ISSUER=https://keycloak.example.invalid/realms/agents' \
     'UI_COOKIE_SECURE=true' \
     'UI_PROXY_BIND=127.0.0.1' \
-    'policy update openclaw --add-endpoint keycloak.example.invalid:443' \
-    '/usr/local/bin/oauth2-proxy' \
-    'forward start 4180 openclaw --background' \
+    '--policy' \
+    'forward start 4180 openclaw -d' \
     'https://openclaw-ui.example.invalid/oauth2/callback' \
     'oauth2-proxy-audience' \
     '(content redacted)'; do
-    rg -F "$expected" "$PROXY_OUTPUT" >/dev/null || {
+    rg -F -- "$expected" "$PROXY_OUTPUT" >/dev/null || {
         printf 'FAIL: proxy dry-run output omitted %s\n' "$expected" >&2
         exit 1
     }
 done
+
+if SANDBOX_NAME=12345678901234567890 \
+    bash -c '. "$1/scripts/lib/common.sh"; validate_sandbox_name' \
+    sandbox-name-test "$REPO_DIR" > "$TMP_TEST/long-name-output" 2>&1; then
+    printf 'FAIL: a 20-character SANDBOX_NAME was accepted\n' >&2
+    exit 1
+fi
+rg -F 'SANDBOX_NAME must be at most 19 characters' "$TMP_TEST/long-name-output" >/dev/null || {
+    printf 'FAIL: long sandbox-name rejection did not explain the failure\n' >&2
+    exit 1
+}
 
 if UI_AUTH=proxy UI_PORT=18789 UI_PROXY_PORT=4180 \
     bash -c '. "$1/scripts/lib/common.sh"; . "$1/scripts/lib/openshell.sh"; forward_start "$UI_PORT"' \

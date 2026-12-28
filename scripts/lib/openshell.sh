@@ -3,7 +3,7 @@
 # All OpenShell CLI syntax lives here so version-specific fixes remain local.
 
 sandbox_create() {
-    local image inference_url command command_words=() ui_env_args=()
+    local image inference_url command policy_template policy_file rc command_words=() ui_env_args=()
     image="$(image_reference)"
     inference_url="$(maas_inference_url)"
     command="$MAIN_COMMAND"
@@ -27,16 +27,58 @@ sandbox_create() {
         )
     fi
     read -r -a command_words <<< "$command"
-    # VERIFY-0.1.3: confirm --from, --provider, --env, and argument ordering.
-    osh sandbox create --name "$SANDBOX_NAME" --detach --from "$image" \
-        --provider maas --env "OPENAI_BASE_URL=$inference_url" \
-        "${ui_env_args[@]}" \
-        -- "${command_words[@]}"
+    policy_template="$REPO_DIR/agents/$AGENT/policy-egress-maas.yaml.tmpl"
+    if [ "$UI_AUTH" = proxy ]; then
+        policy_template="$REPO_DIR/agents/$AGENT/policy-egress-keycloak.yaml.tmpl"
+    fi
+    policy_file="$(mktemp "${TMPDIR:-/tmp}/openshell-policy.XXXXXX.yaml")"
+    sed -e "s|\${MAAS_HOST}|$MAAS_HOST|g" \
+        -e "s|\${AGENT_BINARY}|$AGENT_BINARY|g" \
+        -e "s|\${KEYCLOAK_HOST}|${KEYCLOAK_HOST:-}|g" \
+        -e "s|\${UI_PROXY_BINARY}|$UI_PROXY_BINARY|g" \
+        "$policy_template" > "$policy_file"
+    if osh sandbox create --name "$SANDBOX_NAME" --from "$image" \
+        --provider maas --policy "$policy_file" \
+        --env "OPENAI_BASE_URL=$inference_url" "${ui_env_args[@]}" \
+        --detach --no-tty -- "${command_words[@]}"; then
+        rc=0
+    else
+        rc=$?
+    fi
+    rm -f -- "$policy_file"
+    return "$rc"
 }
 
 sandbox_exec() {
-    # VERIFY-0.1.3: confirm sandbox exec and OpenClaw noninteractive prompt flags.
-    osh sandbox exec "$SANDBOX_NAME" -- openclaw agent --message \
+    local config_file rc
+    config_file="$(mktemp "${TMPDIR:-/tmp}/openclaw-local-config.XXXXXX.json")"
+    jq -n --arg base_url "$(maas_inference_url)" --arg model "$MAAS_MODEL" '{
+        agents: {defaults: {model: {primary: ("maas/" + $model)}}},
+        models: {providers: {maas: {
+            baseUrl: $base_url,
+            apiKey: {source: "env", provider: "default", id: "OPENAI_API_KEY"},
+            api: "openai-completions",
+            models: [{id: $model, name: $model}]
+        }}}
+    }' > "$config_file"
+    printf '+ '
+    printf '%q ' "$OPENSHELL_BIN" -g "$GATEWAY" sandbox exec --name "$SANDBOX_NAME" \
+        --no-tty -- openclaw --profile local config patch --stdin
+    printf '< %q\n' "$config_file"
+    if [ "$DRY_RUN" = 0 ]; then
+        if "$OPENSHELL_BIN" -g "$GATEWAY" sandbox exec --name "$SANDBOX_NAME" \
+            --no-tty -- openclaw --profile local config patch --stdin < "$config_file"; then
+            rc=0
+        else
+            rc=$?
+        fi
+    else
+        rc=0
+    fi
+    rm -f -- "$config_file"
+    [ "$rc" -eq 0 ] || return "$rc"
+    osh sandbox exec --name "$SANDBOX_NAME" --no-tty -- \
+        openclaw --profile local agent --local --agent main --message \
         "Reply with exactly ${VERIFY_TOKEN}"
 }
 
@@ -57,18 +99,7 @@ forward_start() {
     else
         printf 'WARNING: OpenClaw UI is unauthenticated apart from OpenShell gateway access; UI_AUTH=proxy is recommended.\n' >&2
     fi
-    # VERIFY-0.1.3: confirm forward argument order and --background.
-    osh forward start "$port" "$SANDBOX_NAME" --background
-}
-
-policy_update() {
-    # VERIFY-0.1.3: confirm policy update flags against the RHOAI 3.6 CLI.
-    osh policy update "$SANDBOX_NAME" --add-endpoint "${MAAS_HOST}:443" \
-        --binary "$AGENT_BINARY" --rule-name maas --wait
-    if [ "$UI_AUTH" = proxy ]; then
-        osh policy update "$SANDBOX_NAME" --add-endpoint "${KEYCLOAK_HOST}:${KEYCLOAK_PORT}" \
-            --binary "$UI_PROXY_BINARY" --rule-name keycloak --wait
-    fi
+    osh forward start "$port" "$SANDBOX_NAME" -d
 }
 
 ui_upload_file() {
@@ -133,23 +164,34 @@ ui_print_keycloak_client() {
 }
 
 provider_create() {
-    # VERIFY-0.1.3: profile import/create flow is pending the P2 compatibility study.
-    osh profile import -f "$REPO_DIR/agents/$AGENT/provider-maas.yaml.tmpl"
-    osh_with_key_file provider create --name maas --type maas-openai \
-        --credential OPENAI_API_KEY
+    # Same CLI flow as the live-verified platform script
+    # (openshell-openshift providers/configure-maas-provider.sh): render, lint,
+    # import the profile, then create the provider with the key from the env.
+    local profile_file rc
+    profile_file="$(mktemp "${TMPDIR:-/tmp}/openshell-profile.XXXXXX.yaml")"
+    sed -e "s|\${MAAS_HOST}|$MAAS_HOST|g" \
+        -e "s|\${MAAS_MODEL}|$MAAS_MODEL|g" \
+        -e "s|\${AGENT_BINARY}|$AGENT_BINARY|g" \
+        "$REPO_DIR/agents/$AGENT/provider-maas.yaml.tmpl" > "$profile_file"
+    if osh profile lint -f "$profile_file" && osh profile import -f "$profile_file" &&
+        osh_with_key_file provider create --name maas --type maas-openai \
+            --credential OPENAI_API_KEY; then
+        rc=0
+    else
+        rc=$?
+    fi
+    rm -f -- "$profile_file"
+    return "$rc"
 }
 
 sandbox_stop() {
-    # VERIFY-0.1.3: confirm stop command name and positional sandbox.
     osh sandbox stop "$SANDBOX_NAME"
 }
 
 sandbox_start() {
-    # VERIFY-0.1.3: confirm start versus resume.
     osh sandbox start "$SANDBOX_NAME"
 }
 
 sandbox_delete() {
-    # VERIFY-0.1.3: confirm workspace scope and positional sandbox ordering.
-    osh sandbox delete "$SANDBOX_NAME" --workspace "$WORKSPACE"
+    osh sandbox delete "$SANDBOX_NAME"
 }

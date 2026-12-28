@@ -1,10 +1,19 @@
 ---
-# P6 renders these placeholders. No other egress endpoint is allowed.
+# Rendered and supplied to `sandbox create --policy`.
 version: 1
-network_policy:
-  egress:
-    - name: maas
-      host: "${MAAS_HOST}"
-      port: 443
-      binaries:
-        - "${AGENT_BINARY}"
+filesystem_policy:
+  include_workdir: true
+  read_only: [/usr, /lib, /proc, /etc, /app, /var/log, /dev/urandom]
+  read_write: [/sandbox, /workspace, /tmp, /var/tmp, /dev/null]
+landlock:
+  compatibility: best_effort
+network_policies:
+  maas_api:
+    endpoints:
+      - host: "${MAAS_HOST}"
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        access: read-write
+    binaries:
+      - path: "${AGENT_BINARY}"

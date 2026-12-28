@@ -6,8 +6,9 @@ the shared lifecycle scripts:
 - `agent.conf`: shell-sourceable metadata: names, image inputs, main command,
   resolved policy binary, UI port, and verification mode/token.
 - `policy.yaml`: default deny policy installed in the agent image.
-- `policy-egress-maas.yaml.tmpl`: MaaS-only egress rule template. Placeholders
-  are rendered in a later policy phase; they must remain quoted valid YAML.
+- `policy-egress-maas.yaml.tmpl`: complete MaaS-only create-time policy.
+  Placeholders are rendered before `sandbox create --policy`; the proxy variant
+  adds Keycloak egress for the retained opt-in UI path.
 - `provider-maas.yaml.tmpl`: OpenAI-compatible MaaS provider profile for the
   adapter's resolved binary.
 - `README.md`: adapter provenance, build status, and agent-specific notes.
