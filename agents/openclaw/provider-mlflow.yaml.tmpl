@@ -16,9 +16,10 @@ endpoints:
     path: /**
     protocol: rest
     enforcement: enforce
+    # Trace export is POST-only. GET is left out so the tracing credential
+    # cannot be used to read existing runs or artifacts; narrow path to the
+    # exact export routes once they are captured live (docs/mlflow-tracing.md).
     rules:
-      - allow: {method: GET, path: "**"}
       - allow: {method: POST, path: "**"}
-      - allow: {method: OPTIONS, path: "**"}
 binaries:
   - "${AGENT_BINARY}"

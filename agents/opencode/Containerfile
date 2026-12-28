@@ -1,14 +1,15 @@
 # OpenCode 1.17.1 on Red Hat UBI 9. The platform-specific npm artifact is the
 # native executable used by the opencode-ai wrapper; installing it directly
 # keeps the runtime small and gives policy a stable executable path.
-FROM registry.access.redhat.com/ubi9/ubi-minimal@sha256:907b68736aa798b2d38255b7aa070b2a70acb90803864a40f05d0ec47556ddd0
+#
+# Two stages: curl, gzip and tar are needed only to fetch and unpack the
+# release, so they stay in the builder and the runtime image ships only the
+# verified binary. Both stages use the same digest-pinned base; re-pin it in
+# agent.conf (BASE_IMAGE) too, then rebuild and re-scan.
+FROM registry.access.redhat.com/ubi9/ubi-minimal@sha256:66d1fdeeb28ccb47a769750494fddba2b23ddbca7dc3958f67ede3ff1d501b3d AS fetch
 
 ARG OPENCODE_VERSION=1.17.1
 ARG OPENCODE_LINUX_X64_SHA512=5775e3b6f41632f83e8f70dcee108fbffbb3bb440256a773265f48bbcb87e0615e7c929b8a67c6f5f1ab18a403ca2fc6ba32f092e3cbca8bf63d8742f6b6b2af
-
-LABEL org.opencontainers.image.source="https://github.com/sst/opencode" \
-      org.opencontainers.image.version="${OPENCODE_VERSION}" \
-      io.openshell-agent-deploy.adapter="opencode"
 
 USER 0
 RUN microdnf install -y curl-minimal gzip tar \
@@ -16,11 +17,19 @@ RUN microdnf install -y curl-minimal gzip tar \
       "https://registry.npmjs.org/opencode-linux-x64/-/opencode-linux-x64-${OPENCODE_VERSION}.tgz" \
       --output /tmp/opencode.tgz \
     && printf '%s  %s\n' "$OPENCODE_LINUX_X64_SHA512" /tmp/opencode.tgz | sha512sum --check --strict \
-    && tar -xzf /tmp/opencode.tgz -C /tmp package/bin/opencode \
-    && install -m 0755 /tmp/package/bin/opencode /usr/local/bin/opencode \
-    && rm -rf /tmp/opencode.tgz /tmp/package \
-    && microdnf clean all \
-    && mkdir -p /etc/openshell /sandbox /workspace \
+    && tar -xzf /tmp/opencode.tgz -C /tmp package/bin/opencode
+
+FROM registry.access.redhat.com/ubi9/ubi-minimal@sha256:66d1fdeeb28ccb47a769750494fddba2b23ddbca7dc3958f67ede3ff1d501b3d
+
+ARG OPENCODE_VERSION=1.17.1
+
+LABEL org.opencontainers.image.source="https://github.com/sst/opencode" \
+      org.opencontainers.image.version="${OPENCODE_VERSION}" \
+      io.openshell-agent-deploy.adapter="opencode"
+
+USER 0
+COPY --from=fetch --chmod=0755 /tmp/package/bin/opencode /usr/local/bin/opencode
+RUN mkdir -p /etc/openshell /sandbox /workspace \
     && chgrp -R 0 /sandbox /workspace \
     && chmod 2775 /sandbox /workspace \
     && opencode --version

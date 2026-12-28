@@ -29,3 +29,22 @@ placeholder resolution for OpenCode, MaaS inference, policy allow/deny audit
 events, UI forwarding, lifecycle persistence, and cleanup. OpenShell remains a
 Technology Preview in RHOAI 3.6; the OpenCode starter-kit recipe was tested
 against a later upstream OpenShell release.
+
+## Image hygiene
+
+The Containerfile has two stages: `curl-minimal`, `gzip` and `tar` are
+installed only in the fetch stage, and the runtime stage copies in just the
+verified binary. (The UBI 9 minimal base itself ships `curl-minimal`; the
+sandbox policy grants network access only to `/usr/local/bin/opencode`.)
+
+Re-pin the base digest in both `Containerfile` and `agent.conf` when Red Hat
+publishes a new UBI 9 minimal image, then rebuild and re-scan. On 2026-12-28 the
+re-pin to the 9.9 base fixed the stale `ca-certificates` (CVE-2026-114406) and
+cut Grype's results from 1 Critical / 57 High to 0 Critical / 3 High; the three
+remaining are krb5-libs CVEs with no fix available yet.
+
+Grype and similar scanners cannot inventory the opencode native executable (it
+carries no package metadata), so image scans give no CVE coverage for the
+agent itself. When bumping `OPENCODE_VERSION`, check the upstream
+[sst/opencode security advisories](https://github.com/sst/opencode/security/advisories)
+and release notes for that version, and update the SHA-512 build argument.

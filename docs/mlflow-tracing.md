@@ -61,9 +61,14 @@ MLFLOW_TOKEN_FILE=secrets/mlflow-tracing-token
 
 Then the existing provider and sandbox-create scripts render the extra profile and policy. The URI validator
 requires HTTPS, a DNS host on port 443, no embedded credentials, and no query or fragment. The tracing policy
-allows the configured MLflow origin, while the provider limits inspected traffic to GET, POST, and OPTIONS.
-Because the exact MLflow trace REST paths are not yet verified, the path remains broad; after packet/audit
-capture, narrow it to the observed paths.
+allows the configured MLflow origin, while the provider limits inspected traffic to POST (trace export does not
+need GET, and leaving GET out keeps the tracing credential from reading existing runs or artifacts). Because the
+exact MLflow trace REST paths are not yet verified, the path remains broad; after packet/audit capture, narrow
+it to the observed paths. If the live test shows the exporter needs a GET (for example an experiment lookup),
+allow only that exact path.
+
+`TRACING=mlflow` is refused for the OpenClaw adapter: it has no trace exporter, so MLflow egress would only add
+reach for a prompt-injected agent. Its MLflow templates stay in the repo for when an exporter exists.
 
 ## Unverified items
 

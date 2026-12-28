@@ -338,6 +338,27 @@ done
     printf 'FAIL: MLflow token content was printed\n' >&2
     exit 1
 }
+# OpenClaw has no trace exporter, so TRACING=mlflow must be refused for it.
+cp "$TMP_TEST/agent.env" "$TMP_TEST/openclaw-tracing.env"
+rg '^(TRACING|MLFLOW_)' "$TMP_TEST/opencode.env" >> "$TMP_TEST/openclaw-tracing.env"
+printf "UI_AUTH=none\n" >> "$TMP_TEST/openclaw-tracing.env"
+if DRY_RUN=1 ENV_FILE="$TMP_TEST/openclaw-tracing.env" \
+    bash "$REPO_DIR/scripts/30-sandbox-create.sh" > "$TMP_TEST/openclaw-tracing.out" 2>&1; then
+    printf 'FAIL: TRACING=mlflow accepted for openclaw\n' >&2
+    exit 1
+fi
+rg -F 'not supported for openclaw' "$TMP_TEST/openclaw-tracing.out" >/dev/null || {
+    cat "$TMP_TEST/openclaw-tracing.out" >&2
+    printf 'FAIL: openclaw tracing refusal had the wrong reason\n' >&2
+    exit 1
+}
+# The tracing provider is POST-only: no GET/OPTIONS for the tracing credential.
+for tmpl in "$REPO_DIR"/agents/*/provider-mlflow.yaml.tmpl; do
+    ! rg 'method: (GET|OPTIONS)' "$tmpl" >/dev/null || {
+        printf 'FAIL: %s allows more than POST\n' "$tmpl" >&2
+        exit 1
+    }
+done
 TRACING_POLICY="$TMP_TEST/tracing-policy.yaml"
 sed -e 's|${MAAS_HOST}|maas.example.invalid|g' \
     -e 's|${MLFLOW_HOST}|mlflow.example.invalid|g' \

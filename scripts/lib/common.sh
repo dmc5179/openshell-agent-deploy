@@ -35,6 +35,8 @@ load_config() {
         VERIFY_MODE VERIFY_TOKEN
     [ "$AGENT" = "$AGENT_NAME" ] || die "AGENT does not match adapter AGENT_NAME"
     validate_sandbox_name
+    validate_binary_path AGENT_BINARY "$AGENT_BINARY"
+    validate_binary_path UI_PROXY_BINARY "$UI_PROXY_BINARY"
     UI_AUTH="${UI_AUTH:-none}"
     UI_PROXY_BIND="${UI_PROXY_BIND:-127.0.0.1}"
     UI_CLIENT_SECRET_FILE="${UI_CLIENT_SECRET_FILE:-/sandbox/.config/openshell-ui/client-secret}"
@@ -48,6 +50,18 @@ load_config() {
     parse_maas_host
     validate_maas_model
     validate_tracing
+}
+
+# Binary paths are substituted into sed templates and YAML; keep them to a
+# plain absolute-path charset so they cannot break either.
+validate_binary_path() {
+    case "$2" in
+        /*) ;;
+        *) die "$1 must be an absolute path" ;;
+    esac
+    case "$2" in
+        *[!A-Za-z0-9/._-]* | *..*) die "$1 must match ^/[A-Za-z0-9/._-]+$ without '..'" ;;
+    esac
 }
 
 validate_sandbox_name() {
@@ -165,6 +179,10 @@ validate_tracing() {
         *) die "TRACING must be none or mlflow" ;;
     esac
     [ "$UI_AUTH" != proxy ] || die "TRACING=mlflow cannot be combined with UI_AUTH=proxy yet"
+    # OpenClaw has no MLflow exporter yet; MLflow egress without one is only
+    # extra reach for a prompt-injected agent.
+    [ "$AGENT_NAME" != openclaw ] ||
+        die "TRACING=mlflow is not supported for openclaw yet (no trace exporter)"
     require_vars MLFLOW_TRACKING_URI MLFLOW_EXPERIMENT_NAME MLFLOW_WORKSPACE MLFLOW_TOKEN_FILE
     case "$MLFLOW_TRACKING_URI" in
         https://*) ;;
@@ -216,7 +234,13 @@ run_with_credential_file() {
     if [ "$DRY_RUN" = 0 ]; then
         [ -r "$credential_file" ] || die "credential file is not readable: $credential_file"
         credential_value="$(tr -d '\r\n' < "$credential_file")"
-        env "$credential_name=$credential_value" "$@"
+        # Assignment prefixes put the value only in the child's environment.
+        # Never pass it as an argument (for example via env NAME=value): argv
+        # is world-readable in ps and /proc/<pid>/cmdline.
+        case "$credential_name" in
+            OPENAI_API_KEY) OPENAI_API_KEY="$credential_value" "$@" ;;
+            MLFLOW_TRACKING_TOKEN) MLFLOW_TRACKING_TOKEN="$credential_value" "$@" ;;
+        esac
     fi
 }
 
