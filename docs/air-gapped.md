@@ -27,13 +27,19 @@ RHOAI 3.6 image-set digests are pinned in `config/platform.lock`.
 | RHOAI 3.6 OpenShell supervisor; also the required `BASE` for the private-CA derivative | `registry.redhat.io/rhoai/odh-openshell-supervisor-rhel9@sha256:be51e8917a95e49aa1869d0b6bbba0e1b2fee5a6e9bfcb65c5693812a51553ca` | `docs/saw-comparison.md:78`; `config/platform.lock:21-22`; variable `FROM` at `images/supervisor-private-ca/Containerfile:14-15` |
 | RHOAI 3.6 OpenShell sandbox runtime | `registry.redhat.io/rhoai/odh-openshell-sandbox-rhel9@sha256:748ef537690580ae6356d58db8f6e58dbfa8337e8d91ada5dd29365254088129` | `docs/saw-comparison.md:78`; `config/platform.lock:23-24` |
 | RHOAI 3.6 OpenShell dashboard | `registry.redhat.io/rhoai/odh-openshell-dashboard-rhel9@sha256:beef1dec6370950f92fc8673bfe7a4385f1a2a6105ac16689c7d45b387339145` | `docs/saw-comparison.md:78`; `config/platform.lock:28-29` |
+| RHOAI 3.6 OpenShell CLI extraction image | `registry.redhat.io/rhoai/odh-openshell-cli-rhel9@sha256:cbf24a7cd3d39445c6ceb831ef15148c6ec7f75a7c5d3301322438939c58c43e` | RHOAI 3.6 release image; verify the extracted binary as described below |
 
-There is no RHOAI CLI image digest in this repo's image set (`config/platform.lock:25-27`). Do not infer one.
-Transfer the separately obtained, version-pinned CLI binary through the site's normal software approval process,
-or use the platform repository's documented CLI path. This is an **UNVERIFIED** gap.
+The CLI image was identified separately from this repo's RHOAI image set; `config/platform.lock:25-27` still does
+not supply its digest. Mirror the exact image above, extract `/usr/local/bin/openshell` for `linux/amd64`, and
+verify the extracted file has SHA-256
+`d4ca4f01c47b1bd448c45ec39887dd3ddaff0e480c6ec58c35745d55df79d400`. This RHOAI 3.6 binary reports
+`openshell 0.0.0` because of public Jira RHAI-156851, so `openshell --version` is not an integrity or release
+check. Set `OPENSHELL_BIN` to the approved extracted file and optionally set
+`OPENSHELL_BIN_SHA256=d4ca4f01c47b1bd448c45ec39887dd3ddaff0e480c6ec58c35745d55df79d400`; the shared script loader then rejects a
+mismatch before running the CLI. Extraction and use in a disconnected live deployment remain **UNVERIFIED live**.
 
-The built `openclaw-sandbox` and derived private-CA supervisor are site artifacts, not pre-existing pins. After
-each build, push to the internal registry, record the registry-reported digest, and deploy only
+The built agent sandboxes and derived private-CA supervisor are site artifacts, not pre-existing pins. After
+each build, mirror to the internal registry, record the registry-reported digest, and deploy only
 `<internal-registry>/<repository>@sha256:<recorded-digest>`. Never substitute the base-image digest for a derived
 image digest. The optional oauth2-proxy stage remains listed because the Containerfile always resolves it, even
 though `UI_AUTH=proxy` was closed as not viable and must not be enabled.
@@ -63,6 +69,7 @@ mirror:
     - name: registry.redhat.io/rhoai/odh-openshell-supervisor-rhel9@sha256:be51e8917a95e49aa1869d0b6bbba0e1b2fee5a6e9bfcb65c5693812a51553ca
     - name: registry.redhat.io/rhoai/odh-openshell-sandbox-rhel9@sha256:748ef537690580ae6356d58db8f6e58dbfa8337e8d91ada5dd29365254088129
     - name: registry.redhat.io/rhoai/odh-openshell-dashboard-rhel9@sha256:beef1dec6370950f92fc8673bfe7a4385f1a2a6105ac16689c7d45b387339145
+    - name: registry.redhat.io/rhoai/odh-openshell-cli-rhel9@sha256:cbf24a7cd3d39445c6ceb831ef15148c6ec7f75a7c5d3301322438939c58c43e
 ```
 
 Example transfer workflow (paths and registry are placeholders):
@@ -90,19 +97,60 @@ closure are already inside the pinned OpenClaw base. Therefore the supported dis
 that base, not to reconstruct it from npm. Rebuilding the base from source is outside this repo and **UNVERIFIED**;
 no npm lock or approved npm tarball closure is supplied here.
 
-`scripts/ci-render-check.sh:27-32` downloads `kubeconform` v0.6.7, its `CHECKSUMS`, and extracts
-`kubeconform-linux-amd64.tar.gz` when `kubeconform` is absent. It also asks online schema locations at
-`scripts/ci-render-check.sh:43-44`. Before entering the air gap:
+The OpenCode Containerfile is different: its fetch stage downloads the pinned `opencode-linux-x64` release from
+`registry.npmjs.org`. Build it on a connected, approved host with `scripts/10-build-image.sh`; do not expect that
+Containerfile to build inside the air gap. OpenClaw may be built after its digest-pinned bases are mirrored, but
+the resulting OpenClaw image is also a new site artifact. In both cases copy the completed image by digest:
+
+```console
+DRY_RUN=0 scripts/15-mirror-image.sh \
+  containers-storage:localhost/openclaw-sandbox:connected-build \
+  <mirror-registry>/agents/openclaw-sandbox
+```
+
+The source may instead be a digest-pinned registry reference. Tag-only sources are refused unless they use the
+local `containers-storage:` transport. The helper resolves the local image digest, runs `skopeo copy --all
+--preserve-digests`, and prints the destination digest reference to copy into `IMAGE_REFERENCE`. Its default is a
+dry run. Supply registry credentials only through the standard `REGISTRY_AUTH_FILE` environment variable; the
+script does not expand or print that variable. Verify the destination digest from the disconnected registry
+before deployment.
+
+Extract the approved CLI from its mirrored image without executing it:
+
+```console
+container=$(podman create <mirror-registry>/rhoai/odh-openshell-cli-rhel9@sha256:cbf24a7cd3d39445c6ceb831ef15148c6ec7f75a7c5d3301322438939c58c43e)
+podman cp "$container:/usr/local/bin/openshell" ./openshell
+podman rm "$container"
+printf '%s  %s\n' d4ca4f01c47b1bd448c45ec39887dd3ddaff0e480c6ec58c35745d55df79d400 ./openshell | sha256sum --check --strict
+```
+
+`scripts/ci-render-check.sh` downloads kubeconform v0.6.7 and verifies its release checksum only when kubeconform
+is absent. Before entering the air gap:
 
 - obtain the v0.6.7 release tarball and `CHECKSUMS`, verify the named asset with the published checksum, approve
   the binary, and install it on the disconnected validation host's `PATH`;
-- pre-stage the Kubernetes and required CRD schemas in an approved local schema tree and run kubeconform with
-  local `-schema-location` values; the current script's schema substitution is **UNVERIFIED** and requires a
-  future code change, so do not claim `ci-render-check.sh` is offline-safe today; and
+- populate kubeconform's schema cache while connected, transfer it with checksums, and run with networking
+  disabled as shown below; alternatively set `KUBECONFORM_SCHEMA_LOCATION` to an approved local kubeconform
+  schema-location template;
 - transfer the pinned repository checkout itself, including `agents/openclaw/policy.yaml` and wrapper scripts.
 
 No other release tarball or npm download is used by the deploy/build path. MaaS key creation is an API call to the
 internal MaaS endpoint at deployment time, not a build artifact.
+
+```console
+# Connected staging host; kubeconform may be bootstrapped here.
+scripts/ci-populate-schema-cache.sh /var/tmp/openshell-schema-cache
+
+# Disconnected validation host; install the approved kubeconform binary first.
+OFFLINE=1 SCHEMA_DIR=/opt/openshell-schema-cache scripts/ci-render-check.sh
+```
+
+`SCHEMA_DIR` uses kubeconform's content-addressed HTTP cache. `OFFLINE=1` prevents the script from downloading the
+kubeconform executable and requires a schema source. A complete cache permits the unchanged schema URLs to be
+resolved without a network connection; a missing schema fails when the host has no route. The current repository
+has no Kubernetes kustomization or local Helm chart, so its populated cache is empty and only its YAML templates
+are linted. The cache path is nevertheless ready for future rendered resources. This path was tested locally with
+network isolation, but a disconnected deployment remains **UNVERIFIED live**.
 
 ## Private CAs
 

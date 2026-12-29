@@ -35,6 +35,39 @@ for script in "$REPO_DIR"/scripts/[123459]0-*.sh; do
     DRY_RUN=1 ENV_FILE="$TMP_TEST/agent.env" bash "$script" >> "$OUTPUT" 2>&1
 done
 
+MIRROR_OUTPUT="$TMP_TEST/mirror-output"
+DRY_RUN=1 bash "$REPO_DIR/scripts/15-mirror-image.sh" \
+    'quay.io/example/agent@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' \
+    'mirror.example.invalid/agents/openclaw-sandbox' > "$MIRROR_OUTPUT"
+rg -F 'skopeo copy --all --preserve-digests' "$MIRROR_OUTPUT" >/dev/null || {
+    printf 'FAIL: mirror dry-run omitted digest-preserving skopeo copy\n' >&2
+    exit 1
+}
+rg -F 'IMAGE_REFERENCE=mirror.example.invalid/agents/openclaw-sandbox@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' \
+    "$MIRROR_OUTPUT" >/dev/null || {
+    printf 'FAIL: mirror dry-run omitted the destination digest reference\n' >&2
+    exit 1
+}
+if DRY_RUN=1 bash "$REPO_DIR/scripts/15-mirror-image.sh" \
+    'quay.io/example/agent:latest' 'mirror.example.invalid/agents/agent' >/dev/null 2>&1; then
+    printf 'FAIL: mirror helper accepted a non-local tag-only source\n' >&2
+    exit 1
+fi
+
+CLI_STUB="$TMP_TEST/openshell"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$CLI_STUB"
+chmod 0755 "$CLI_STUB"
+CLI_STUB_SHA256="$(sha256sum "$CLI_STUB" | cut -d ' ' -f 1)"
+OPENSHELL_BIN="$CLI_STUB" OPENSHELL_BIN_SHA256="$CLI_STUB_SHA256" \
+    bash -c '. "$1/scripts/lib/common.sh"; verify_openshell_binary' checksum-test "$REPO_DIR"
+if OPENSHELL_BIN="$CLI_STUB" \
+    OPENSHELL_BIN_SHA256=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb \
+    bash -c '. "$1/scripts/lib/common.sh"; verify_openshell_binary' \
+        checksum-test "$REPO_DIR" >/dev/null 2>&1; then
+    printf 'FAIL: OpenShell CLI checksum mismatch was accepted\n' >&2
+    exit 1
+fi
+
 if rg '^\+ .*openshell ' "$OUTPUT" | rg -v -- ' -g ' >/dev/null; then
     printf 'FAIL: an OpenShell command omitted -g\n' >&2
     exit 1

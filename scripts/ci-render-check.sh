@@ -24,6 +24,10 @@ ensure_kubeconform() {
     KUBECONFORM=$(command -v kubeconform)
     return
   fi
+  if [[ ${OFFLINE:-0} == 1 ]]; then
+    echo "ERROR: kubeconform must be installed before an offline run" >&2
+    exit 2
+  fi
   local version=v0.6.7 asset=kubeconform-linux-amd64.tar.gz
   local base="https://github.com/yannh/kubeconform/releases/download/${version}"
   curl --fail --location --silent --show-error "${base}/${asset}" -o "$TMP_DIR/$asset"
@@ -39,9 +43,22 @@ elif command -v kustomize >/dev/null 2>&1; then KUSTOMIZE=(kustomize build)
 else echo "ERROR: oc, kubectl, or kustomize is required" >&2; exit 2
 fi
 ensure_kubeconform
+SCHEMA_ARGS=(
+  -schema-location default
+  -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+)
+if [[ -n ${KUBECONFORM_SCHEMA_LOCATION:-} ]]; then
+  SCHEMA_ARGS=(-schema-location "$KUBECONFORM_SCHEMA_LOCATION")
+fi
+if [[ -n ${SCHEMA_DIR:-} ]]; then
+  [[ -d $SCHEMA_DIR ]] || { echo "ERROR: SCHEMA_DIR is not a directory: $SCHEMA_DIR" >&2; exit 2; }
+  SCHEMA_ARGS=(-cache "$SCHEMA_DIR" "${SCHEMA_ARGS[@]}")
+elif [[ ${OFFLINE:-0} == 1 ]]; then
+  echo "ERROR: OFFLINE=1 requires SCHEMA_DIR or KUBECONFORM_SCHEMA_LOCATION" >&2
+  exit 2
+fi
 validate_rendered() {
-  "$KUBECONFORM" -strict -summary -ignore-missing-schemas -schema-location default \
-    -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' "$1"
+  "$KUBECONFORM" -strict -summary -ignore-missing-schemas "${SCHEMA_ARGS[@]}" "$1"
 }
 
 cd "$ROOT"

@@ -202,3 +202,5 @@ Production support claims: OpenShell is Technology Preview and Kata with OpenShe
 - 2026-12-28: P15 local implementation done. Added an opt-in, digest-pinned oauth2-proxy beside OpenClaw, loopback-only
   trusted-proxy configuration, Keycloak/client and credential dry-run helpers, policy/forward integration, offline
   tests and a live test plan. No cluster or Keycloak calls were made; live test pending.
+- 2026-12-29: P12 local preparation added digest-preserving agent-image mirroring, the pinned RHOAI 3.6 CLI
+  extraction/checksum path, and a pre-populated kubeconform cache mode. No cluster or disconnected live test was run.

@@ -25,6 +25,7 @@ load_config() {
     . "$env_file"
     require_vars KUBECONFIG OPENSHELL_BIN GATEWAY WORKSPACE AGENT STORAGE_PROFILE \
         RUNTIME_PROFILE MAAS_BASE_URL MAAS_MODEL MAAS_KEY_FILE IMAGE_REGISTRY
+    verify_openshell_binary
 
     local agent_file="$REPO_DIR/agents/$AGENT/agent.conf"
     [ -r "$agent_file" ] || die "agent adapter is not readable: $agent_file"
@@ -50,6 +51,18 @@ load_config() {
     parse_maas_host
     validate_maas_model
     validate_tracing
+}
+
+verify_openshell_binary() {
+    local expected="${OPENSHELL_BIN_SHA256:-}" resolved actual
+    [ -n "$expected" ] || return 0
+    [[ "$expected" =~ ^[0-9a-f]{64}$ ]] ||
+        die "OPENSHELL_BIN_SHA256 must be exactly 64 lowercase hexadecimal characters"
+    resolved="$(command -v -- "$OPENSHELL_BIN" 2>/dev/null)" ||
+        die "OPENSHELL_BIN is not executable: $OPENSHELL_BIN"
+    actual="$(sha256sum -- "$resolved" | cut -d ' ' -f 1)"
+    [ "$actual" = "$expected" ] ||
+        die "OPENSHELL_BIN sha256 mismatch: expected $expected, got $actual"
 }
 
 # Binary paths are substituted into sed templates and YAML; keep them to a
